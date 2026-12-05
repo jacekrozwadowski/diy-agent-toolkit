@@ -1,6 +1,6 @@
 # DIY Agent Toolkit
 
-> **Status: planowanie.** Kodu jeszcze nie ma. Poniższe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 0 (fundament).** Jest szkielet pakietu i polecenie `diy --version`. Poniższe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
@@ -84,6 +84,28 @@ diy mcp config claude-desktop # gotowy fragment konfiguracji klienta
 ```
 
 Wklej wypisany fragment do konfiguracji Claude Desktop, VS Code lub Cursora, a Twoje przepływy i narzędzia pojawią się w kliencie jako narzędzia MCP.
+
+## Rozwój
+
+Wymagany Python 3.11 lub nowszy.
+
+```bash
+python -m venv .venv
+lub
+py -3.13 -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+
+pytest --cov          # testy
+ruff check .          # lint
+ruff format .         # formatowanie
+mypy                  # typy
+python -m build       # wheel i sdist w dist/
+```
+
+CI (GitHub Actions) uruchamia lint, testy na Windows, macOS i Linux (Python 3.11 i 3.14), buduje wheel, sprawdza, że jest czysty (`py3-none-any`), i instaluje go w czystym środowisku na każdym systemie.
+
+**Zmiana nazwy polecenia.** Robocza nazwa `diy` jest w dwóch miejscach: klucz w `[project.scripts]` w `pyproject.toml` i stała `COMMAND_NAME` w `src/diy_agent_toolkit/__init__.py` (test pilnuje, żeby były zgodne). W CI nazwa występuje jeszcze w kroku instalacji wheela w `.github/workflows/ci.yml`.
 
 ## Dokumentacja
 

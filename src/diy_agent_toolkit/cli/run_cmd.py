@@ -85,19 +85,20 @@ def run(
     if model_name:
         profile = replace(profile, model=model_name)
 
-    model = providers.build_chat_model(profile)
+    model = providers.build_chat_model(profile, settings.network)
     agent = build_agent(model, AgentOptions(workspace=workspace, read_only=read_only))
 
     def show_step(step: ToolCall) -> None:
         eprint(f"  → {step.preview()}")
 
     if not quiet:
-        eprint(f"diy · profil {profile.name} · model {profile.model} · {workspace}")
+        via = f" · {settings.network.describe()}" if settings.network.proxy else ""
+        eprint(f"diy · profil {profile.name} · model {profile.model} · {workspace}{via}")
 
     try:
         result = run_task(agent, task, on_step=None if quiet else show_step)
     except Exception as exc:
-        friendly = providers.describe_provider_error(exc, profile)
+        friendly = providers.describe_provider_error(exc, profile, settings.network)
         if friendly is not None:
             raise friendly from exc
         raise

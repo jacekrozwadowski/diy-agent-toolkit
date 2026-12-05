@@ -104,8 +104,14 @@ def test_save_profile_keeps_other_profiles(isolated_env: Path) -> None:
 def test_save_env_value(isolated_env: Path) -> None:
     path = config.save_env_value("OPENAI_API_KEY", "sk-test")
     config.save_env_value("OPENAI_API_KEY", "sk-nowy")
+    config.save_env_value("DIY_PROXY_PASSWORD", "a#b c'd=\"e")
     assert path == isolated_env / ".env"
-    assert path.read_text(encoding="utf-8").strip() == "OPENAI_API_KEY=sk-nowy"
+    from dotenv import dotenv_values
+
+    assert dotenv_values(path) == {
+        "OPENAI_API_KEY": "sk-nowy",
+        "DIY_PROXY_PASSWORD": "a#b c'd=\"e",
+    }
 
 
 def test_diy_home_default(monkeypatch: pytest.MonkeyPatch) -> None:

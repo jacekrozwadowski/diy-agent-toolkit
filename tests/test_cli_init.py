@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from dotenv import dotenv_values
 
 from conftest import fake_model
 from diy_agent_toolkit.cli import main
@@ -20,7 +21,7 @@ def _config(home: Path) -> dict[str, Any]:
 def tested(monkeypatch: pytest.MonkeyPatch) -> list[Profile]:
     seen: list[Profile] = []
 
-    def build(profile: Profile) -> Any:
+    def build(profile: Profile, network: object = None) -> Any:
         seen.append(profile)
         return fake_model("OK")
 
@@ -36,7 +37,7 @@ def test_init_openai_non_interactive(
     assert cfg["default_profile"] == "openai"
     assert cfg["profiles"]["openai"]["api_key_env"] == "OPENAI_API_KEY"
     assert "sk-test" not in (isolated_env / "config.toml").read_text(encoding="utf-8")
-    assert "OPENAI_API_KEY=sk-test" in (isolated_env / ".env").read_text(encoding="utf-8")
+    assert dotenv_values(isolated_env / ".env")["OPENAI_API_KEY"] == "sk-test"
     assert tested[0].api_key() == "sk-test"
     out = capsys.readouterr().out
     assert "Połączenie działa" in out
@@ -73,7 +74,7 @@ def test_init_compatible_with_key(isolated_env: Path, tested: list[Profile]) -> 
     assert main(argv) == 0
     prof = _config(isolated_env)["profiles"]["vllm"]
     assert prof["api_key_env"] == "DIY_VLLM_API_KEY"
-    assert "DIY_VLLM_API_KEY=abc" in (isolated_env / ".env").read_text(encoding="utf-8")
+    assert dotenv_values(isolated_env / ".env")["DIY_VLLM_API_KEY"] == "abc"
 
 
 @pytest.mark.parametrize(
@@ -93,8 +94,8 @@ def test_init_errors(
 def test_init_interactive(
     isolated_env: Path, tested: list[Profile], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # zły numer, potem Ollama; domyślna nazwa i adres; model
-    answers = iter(["9", "2", "", "", "gemma3"])
+    # zły numer, potem Ollama; domyślna nazwa i adres; model; bez proxy
+    answers = iter(["9", "2", "", "", "gemma3", "n"])
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     assert main(["init"]) == 0
@@ -107,7 +108,7 @@ def test_init_interactive_openai_keeps_existing_key(
     isolated_env: Path, tested: list[Profile], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-juz-jest")
-    answers = iter(["openai", "", ""])
+    answers = iter(["openai", "", "", ""])
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "")

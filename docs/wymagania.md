@@ -37,6 +37,7 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-31 | Klucze API z plików `.env`, zmiennych środowiskowych lub systemowego magazynu haseł. | Musi |
 | F-32 | `diy init` przeprowadza pierwszą konfigurację (dostawca, klucz, test połączenia). | Musi |
 | F-33 | `diy doctor` sprawdza wersję Pythona, zależności, klucze i połączenie z modelem. | Powinien |
+| F-34 | Praca za proxy firmowym: adres proxy i lista adresów bez proxy (NO_PROXY) w sekcji `[network]` konfiguracji, login i hasło do proxy w `.env` (nigdy w TOML, maskowane w komunikatach), certyfikaty z systemowego magazynu lub z pliku CA (proxy z inspekcją HTTPS). Zmienne `HTTPS_PROXY`/`NO_PROXY` działają, gdy konfiguracja nie podaje proxy. `diy init` pyta o te ustawienia. | Musi |
 | **Bezpieczeństwo** |  |  |
 | F-40 | Agent widzi tylko workspace; dostęp poza nim wymaga jawnej zgody (mechanizm `permissions` deepagents). | Musi |
 | F-41 | Komendy powłoki wyłączone domyślnie; włączane w profilu, każda wymaga zatwierdzenia, chyba że jest na liście dozwolonych. | Musi |

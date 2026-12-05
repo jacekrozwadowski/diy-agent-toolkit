@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -55,6 +56,12 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     # Szeroki terminal, żeby Rich nie łamał tekstu pomocy w ramkach (CI ma np. 80 kolumn).
     monkeypatch.setenv("COLUMNS", "200")
     for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE"):
+        monkeypatch.delenv(var, raising=False)
+    # Proxy i certyfikaty z komputera dewelopera lub CI nie mogą wpływać na testy.
+    for var in list(os.environ):
+        if var.lower().endswith("_proxy") or var in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+            monkeypatch.delenv(var, raising=False)
+    for var in ("DIY_PROXY_USER", "DIY_PROXY_PASSWORD"):
         monkeypatch.delenv(var, raising=False)
     yield home
 

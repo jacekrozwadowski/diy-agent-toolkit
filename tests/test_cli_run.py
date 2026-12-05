@@ -19,7 +19,7 @@ class FakeProvider:
         self.model: FakeToolModel = fake_model("Gotowe.")
         self.profiles: list[Profile] = []
 
-    def __call__(self, profile: Profile) -> FakeToolModel:
+    def __call__(self, profile: Profile, network: object = None) -> FakeToolModel:
         self.profiles.append(profile)
         return self.model
 
@@ -132,7 +132,7 @@ def test_run_reads_key_from_env_file(
     (workspace / ".env").write_text("OPENAI_API_KEY=sk-z-pliku\n", encoding="utf-8")
     seen: list[str | None] = []
 
-    def build(profile: Profile) -> FakeToolModel:
+    def build(profile: Profile, network: object = None) -> FakeToolModel:
         seen.append(profile.api_key())
         return fake_model("ok")
 
@@ -159,7 +159,7 @@ def test_run_provider_error_is_friendly(
 def test_unexpected_error_and_debug(
     workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def boom(profile: Profile) -> None:
+    def boom(profile: Profile, network: object = None) -> None:
         raise RuntimeError("coś się zepsuło")
 
     monkeypatch.setattr(providers, "build_chat_model", boom)
@@ -182,7 +182,7 @@ def test_debug_shows_traceback_for_config_error(
 def test_keyboard_interrupt(
     workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def stop(profile: Profile) -> None:
+    def stop(profile: Profile, network: object = None) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(providers, "build_chat_model", stop)

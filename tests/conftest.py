@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Iterator, Sequence
@@ -10,8 +11,8 @@ from typing import Any
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatResult
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from pydantic import Field
 
 
@@ -29,6 +30,45 @@ class FakeToolModel(GenericFakeChatModel):
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
         self.prompts.append(list(messages))
         return super()._generate(messages, *args, **kwargs)
+
+    def _stream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ) -> Iterator[ChatGenerationChunk]:
+        """Strumień jak u prawdziwego dostawcy: tekst słowo po słowie, wywołania narzędzi
+        i użycie tokenów w ostatnim fragmencie (czat używa trybu strumieniowego)."""
+        self.prompts.append(list(messages))
+        message = next(self.messages)
+        if isinstance(message, str):
+            message = AIMessage(content=message)
+        text = str(message.content)
+        words = text.split(" ") if text else [""]
+        chunks = [AIMessageChunk(content=word + " ", id=message.id) for word in words[:-1]]
+        chunks.append(
+            AIMessageChunk(
+                content=words[-1],
+                id=message.id,
+                tool_call_chunks=[
+                    {
+                        "name": call["name"],
+                        "args": json.dumps(call["args"]),
+                        "id": call["id"],
+                        "index": index,
+                    }
+                    for index, call in enumerate(message.tool_calls)
+                ],
+                usage_metadata=message.usage_metadata,
+                chunk_position="last",
+            )
+        )
+        for chunk in chunks:
+            generation = ChatGenerationChunk(message=chunk)
+            if run_manager is not None:
+                run_manager.on_llm_new_token(str(chunk.content), chunk=generation)
+            yield generation
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")

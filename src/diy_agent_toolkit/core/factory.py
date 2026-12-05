@@ -23,6 +23,11 @@ Odpowiadaj w języku, w którym napisano zadanie. Pisz zwięźle i konkretnie.
 
 MEMORY_FILE = "AGENTS.md"
 
+# Narzędzia, które zmieniają pliki lub uruchamiają komendy. W czacie każde wywołanie
+# czeka na zgodę użytkownika (F-04). ``execute`` jest na liście na zapas: backend i tak
+# nie uruchamia komend (F-41, etap 4).
+APPROVAL_TOOLS = ("write_file", "edit_file", "delete", "execute")
+
 # Pliki z sekretami, których agent nie może czytać ani zmieniać (N-20).
 SECRET_PATTERNS = ("/.env", "/.env.*", "/**/.env", "/**/.env.*")
 
@@ -34,6 +39,8 @@ class AgentOptions:
     workspace: Path
     read_only: bool = False
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    # Narzędzia wymagające zatwierdzenia. Pusta krotka = bez pytania (tryb wsadowy).
+    approval_tools: tuple[str, ...] = ()
 
 
 def build_permissions(read_only: bool) -> list[Any]:
@@ -50,7 +57,10 @@ def build_permissions(read_only: bool) -> list[Any]:
 
 
 def build_agent(
-    model: BaseChatModel, options: AgentOptions
+    model: BaseChatModel,
+    options: AgentOptions,
+    *,
+    checkpointer: Any | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Tworzy agenta z narzędziami plikowymi ograniczonymi do workspace (F-40).
 
@@ -59,6 +69,8 @@ def build_agent(
     - Backend nie uruchamia komend: narzędzie ``execute`` zwraca błąd (F-41, etap 4).
     - Agent ma listę zadań ``write_todos`` (planowanie kroków).
     - ``AGENTS.md`` z workspace jest wczytywany jako pamięć projektu (F-17).
+    - ``checkpointer`` zapisuje rozmowę (F-21); zatwierdzanie (``approval_tools``)
+      wymaga checkpointera, bo agent czeka na decyzję w zapisanym stanie.
     """
     from deepagents import create_deep_agent
     from deepagents.backends import FilesystemBackend
@@ -67,6 +79,13 @@ def build_agent(
     workspace = options.workspace.resolve()
     backend = FilesystemBackend(root_dir=workspace, virtual_mode=True)
     memory = [f"/{MEMORY_FILE}"] if (workspace / MEMORY_FILE).is_file() else None
+    interrupt_on: dict[str, Any] | None = None
+    if options.approval_tools:
+        if checkpointer is None:
+            raise ValueError("Zatwierdzanie narzędzi wymaga checkpointera.")
+        interrupt_on = {
+            name: {"allowed_decisions": ["approve", "reject"]} for name in options.approval_tools
+        }
 
     return create_deep_agent(
         model=model,
@@ -76,5 +95,7 @@ def build_agent(
         memory=memory,
         # deepagents 0.7 nie dodaje już listy zadań domyślnie; potrzebna dla F-03.
         middleware=[TodoListMiddleware()],
+        interrupt_on=interrupt_on,
+        checkpointer=checkpointer,
         name="diy",
     )

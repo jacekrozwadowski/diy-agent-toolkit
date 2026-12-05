@@ -188,3 +188,13 @@ def test_keyboard_interrupt(
     monkeypatch.setattr(providers, "build_chat_model", stop)
     assert main(["run", "x"]) == 130
     assert "Przerwano" in capsys.readouterr().err
+
+
+def test_run_attaches_mentioned_file(
+    workspace: Path, use_fake: FakeProvider, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (workspace / "notatki.md").write_text("TREŚĆ-NOTATEK", encoding="utf-8")
+    assert main(["run", "Streść @notatki.md"]) == 0
+    err = capsys.readouterr().err
+    assert "Dołączono /notatki.md" in err
+    assert "TREŚĆ-NOTATEK" in str(use_fake.model.prompts[0][-1].content)

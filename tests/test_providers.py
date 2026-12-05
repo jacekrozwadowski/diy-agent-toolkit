@@ -89,3 +89,16 @@ def test_check_connection_other_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(providers, "build_chat_model", lambda p, n=None: Broken())
     with pytest.raises(ValueError, match="inny błąd"):
         providers.check_connection(OLLAMA)
+
+
+def test_openai_streams_usage_but_compatible_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    from diy_agent_toolkit.core.config import Profile
+    from diy_agent_toolkit.core.providers import build_chat_model
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    cloud = build_chat_model(Profile(name="o", api_key_env="OPENAI_API_KEY"))
+    local = build_chat_model(
+        Profile(name="l", provider="openai-compatible", base_url="http://localhost:1/v1")
+    )
+    assert cloud.stream_usage is True  # type: ignore[attr-defined]
+    assert not local.stream_usage  # type: ignore[attr-defined]

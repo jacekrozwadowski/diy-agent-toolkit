@@ -19,14 +19,9 @@ if TYPE_CHECKING:
 _PLACEHOLDER_KEY = "not-needed"
 
 
-def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -> BaseChatModel:
-    """Tworzy model czatu dla profilu. Nie łączy się jeszcze z serwerem.
-
-    ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34).
-    """
+def require_api_key(profile: Profile) -> str | None:
+    """Sprawdza profil i klucz API bez importu LangChain (czat sprawdza to przed startem)."""
     validate_profile(profile)
-    from langchain_openai import ChatOpenAI
-
     key = profile.api_key()
     if profile.provider == "openai" and not key:
         env = profile.api_key_env or "OPENAI_API_KEY"
@@ -34,6 +29,16 @@ def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -
             f"Brak klucza API: zmienna {env} nie jest ustawiona.",
             hint=f"Uruchom `diy init` albo dodaj {env}=... do pliku .env.",
         )
+    return key
+
+
+def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -> BaseChatModel:
+    """Tworzy model czatu dla profilu. Nie łączy się jeszcze z serwerem.
+
+    ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34).
+    """
+    key = require_api_key(profile)
+    from langchain_openai import ChatOpenAI
 
     kwargs: dict[str, object] = {
         "model": profile.model,
@@ -43,6 +48,10 @@ def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -
     }
     if profile.base_url:
         kwargs["base_url"] = profile.base_url
+    if profile.provider == "openai":
+        # Zużycie tokenów także przy strumieniowaniu (licznik w czacie, F-08). LangChain
+        # włącza to sam tylko bez własnego klienta HTTP, a za proxy go podajemy.
+        kwargs["stream_usage"] = True
     if profile.temperature is not None:
         kwargs["temperature"] = profile.temperature
     clients = build_http_clients(network, profile.timeout) if network else None

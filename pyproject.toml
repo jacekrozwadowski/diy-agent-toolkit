@@ -25,7 +25,11 @@ classifiers = [
 dependencies = [
     "deepagents>=0.7,<0.8",
     "langchain-openai>=1.0,<2",
+    # Zapis rozmów w SQLite (F-21); SQLite jest wbudowany w Pythona.
+    "langgraph-checkpoint-sqlite>=3.1,<4",
     "python-dotenv>=1.0,<2",
+    # Pełnoekranowy czat (F-01). Czysty Python, przynosi też Rich.
+    "textual>=8.2,<9",
     "tomli-w>=1.0,<2",
     # Certyfikaty z systemowego magazynu (CA firmy za proxy), czysty Python.
     "truststore>=0.10,<1",

@@ -70,7 +70,7 @@ def run(
         bool, typer.Option("--quiet", "-q", help="Nie pokazuj postępu na stderr.")
     ] = False,
 ) -> int:
-    from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core import config, mentions, providers
     from diy_agent_toolkit.core.factory import AgentOptions, build_agent
     from diy_agent_toolkit.core.runner import ToolCall, run_task
 
@@ -85,6 +85,10 @@ def run(
     if model_name:
         profile = replace(profile, model=model_name)
 
+    # @ścieżka w zadaniu dołącza treść pliku (F-07).
+    expanded = mentions.expand(task, workspace)
+    task = expanded.text
+
     model = providers.build_chat_model(profile, settings.network)
     agent = build_agent(model, AgentOptions(workspace=workspace, read_only=read_only))
 
@@ -94,6 +98,8 @@ def run(
     if not quiet:
         via = f" · {settings.network.describe()}" if settings.network.proxy else ""
         eprint(f"diy · profil {profile.name} · model {profile.model} · {workspace}{via}")
+        for note in expanded.notes():
+            eprint(f"  {note}")
 
     try:
         result = run_task(agent, task, on_step=None if quiet else show_step)

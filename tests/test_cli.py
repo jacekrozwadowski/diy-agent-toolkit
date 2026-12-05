@@ -14,12 +14,20 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     assert out.startswith(f"{COMMAND_NAME} {__version__}")
 
 
-def test_no_args_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([]) == 0
+def test_help_lists_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--help"]) == 0
     out = plain(capsys.readouterr().out)
     assert f"Usage: {COMMAND_NAME}" in out
-    assert "init" in out
-    assert "run" in out
+    for command in ("chat", "threads", "init", "run"):
+        assert command in out
+
+
+def test_no_args_opens_chat_and_needs_key(
+    workspace: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Samo `diy` otwiera czat; bez klucza API kończy się czytelnym błędem konfiguracji.
+    assert main([]) == 2
+    assert "Brak klucza API" in plain(capsys.readouterr().err)
 
 
 def test_unknown_option_fails(capsys: pytest.CaptureFixture[str]) -> None:

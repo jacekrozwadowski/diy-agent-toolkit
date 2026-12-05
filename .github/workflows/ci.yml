@@ -105,3 +105,12 @@ jobs:
           # Bez klucza API diy run ma zakończyć się czytelnym błędem konfiguracji (kod 2).
           set +e; OPENAI_API_KEY= DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" run "test"; code=$?; set -e
           test "$code" -eq 2
+          # Etap 3a: własne narzędzie bez modelu i bez klucza API.
+          mkdir -p "$RUNNER_TEMP/proj"
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" new tool licz -C "$RUNNER_TEMP/proj"
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools test licz -C "$RUNNER_TEMP/proj"
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools list --no-mcp -C "$RUNNER_TEMP/proj"
+          # Dodatek [mcp] też instaluje się z samych wheeli (na Windows z pywin32).
+          WHL=$(ls dist/*.whl)
+          "$BIN/python" -m pip install --only-binary=:all: "${WHL}[mcp]"
+          "$BIN/python" -c "import langchain_mcp_adapters, mcp; print('mcp OK')"

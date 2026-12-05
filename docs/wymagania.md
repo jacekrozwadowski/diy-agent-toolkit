@@ -1,0 +1,118 @@
+# DIY Agent Toolkit: wymagania systemu
+
+> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 5 grudnia 2026.
+
+Cel, architektura i plan etapów: zob. [plan.md](plan.md).
+
+## 3. Wymagania funkcjonalne
+
+Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy czasu, **Może** = później. Nazwa polecenia `diy` jest robocza.
+
+| ID | Wymaganie | Priorytet |
+| --- | --- | --- |
+| **Interfejs terminalowy** |  |  |
+| F-01 | `diy` bez argumentów otwiera interaktywny czat z agentem w bieżącym katalogu (workspace). | Musi |
+| F-02 | Odpowiedzi strumieniowane na żywo, z renderowaniem Markdown i kolorowaniem kodu. | Musi |
+| F-03 | Widoczne kroki agenta: lista zadań (`write_todos`), wywołania narzędzi z argumentami i skróconym wynikiem. | Musi |
+| F-04 | Zatwierdzanie operacji ryzykownych (zapis pliku, komenda powłoki, własne narzędzia oznaczone jako ryzykowne): tak / nie / zawsze w tej sesji, z podglądem diffu. | Musi |
+| F-05 | Polecenia z ukośnikiem: `/help`, `/model`, `/tools`, `/agents`, `/new`, `/resume`, `/clear`, `/exit`. | Musi |
+| F-06 | Historia wpisanych poleceń, wieloliniowe wejście, przerwanie odpowiedzi klawiszem Esc lub Ctrl+C. | Musi |
+| F-07 | Wskazywanie plików przez `@ścieżka` z podpowiedziami. | Powinien |
+| F-08 | Licznik tokenów i kosztu sesji (gdy dostawca podaje użycie). | Powinien |
+| **Tworzenie narzędzi i agentów** |  |  |
+| F-10 | Własne narzędzie jako funkcja Pythona z dekoratorem `@tool` w katalogu `tools/` projektu lub użytkownika, wykrywane automatycznie. | Musi |
+| F-11 | Obsługa skilli: katalogi z SKILL.md w `skills/`, przekazywane do deepagents. | Musi |
+| F-12 | Podłączanie serwerów MCP z pliku konfiguracyjnego (stdio i HTTP). | Musi |
+| F-13 | Definicja agenta w pliku TOML/YAML: nazwa, opis, prompt, model, narzędzia, skille, podagenci, uprawnienia. | Musi |
+| F-14 | `diy new tool <nazwa>`, `diy new skill <nazwa>`, `diy new agent <nazwa>` tworzą gotowy do edycji szkielet z przykładem i testem. | Musi |
+| F-15 | Tryb „zbuduj mi narzędzie”: wbudowany agent-konstruktor pisze narzędzie lub skill na podstawie opisu słownego, uruchamia jego test i rejestruje je. | Powinien |
+| F-16 | `diy tools test <nazwa>` uruchamia narzędzie z podanymi argumentami bez modelu (szybkie sprawdzenie). | Powinien |
+| F-17 | Pamięć projektu w AGENTS.md wczytywana do każdej rozmowy. | Musi |
+| **Uruchamianie** |  |  |
+| F-20 | Tryb wsadowy: `diy run <agent> "zadanie"` wykonuje zadanie bez TUI i wypisuje wynik (tekst lub JSON). | Musi |
+| F-21 | Zapis i wznawianie rozmów (wątków) między uruchomieniami. | Musi |
+| F-22 | Eksport agenta jako samodzielnego skryptu lub własnego wheela. | Może |
+| **Konfiguracja i modele** |  |  |
+| F-30 | Wybór dostawcy i modelu w profilu, zmiana w trakcie sesji poleceniem `/model`. | Musi |
+| F-31 | Klucze API z plików `.env`, zmiennych środowiskowych lub systemowego magazynu haseł. | Musi |
+| F-32 | `diy init` przeprowadza pierwszą konfigurację (dostawca, klucz, test połączenia). | Musi |
+| F-33 | `diy doctor` sprawdza wersję Pythona, zależności, klucze i połączenie z modelem. | Powinien |
+| **Bezpieczeństwo** |  |  |
+| F-40 | Agent widzi tylko workspace; dostęp poza nim wymaga jawnej zgody (mechanizm `permissions` deepagents). | Musi |
+| F-41 | Komendy powłoki wyłączone domyślnie; włączane w profilu, każda wymaga zatwierdzenia, chyba że jest na liście dozwolonych. | Musi |
+| F-42 | Dziennik wszystkich wywołań narzędzi w pliku lokalnym. | Powinien |
+
+**Automatyzacje (pliki przepływów)**
+
+Automatyzacja to plik opisujący przepływ, który silnik `diy` wykonuje bez trybu interaktywnego. Łączy kroki stałe (pobierz, przefiltruj, zapisz) z krokami agenta korzystającego z narzędzi użytkownika; pod spodem każdy przepływ działa jako graf LangGraph.
+
+| ID | Wymaganie | Priorytet |
+| --- | --- | --- |
+| F-50 | Przepływ zapisany w pliku YAML: lista kroków z nazwą, typem, wejściem i wyjściem; wynik kroku dostępny dla kolejnych przez odwołanie (np. `${{ kroki.pobierz.wynik }}`). | Musi |
+| F-51 | Typy kroków: `tool` (wywołanie narzędzia bez modelu), `agent` (zadanie dla agenta z wybranymi narzędziami i skillami), `python` (wywołanie funkcji użytkownika). | Musi |
+| F-52 | Przepływ w Pythonie dla złożonej logiki: funkcja z dekoratorem `@flow`, w której kroki to zwykłe wywołania, a toolkit buduje z niej graf LangGraph. | Powinien |
+| F-53 | Sterowanie przepływem w YAML: warunek `when`, pętla `for_each` po liście, ponowienie kroku (`retry`) i krok wykonywany przy błędzie (`on_error`). | Powinien |
+| F-54 | Uruchamianie `diy run plik.yaml --input klucz=wartość` lub `--input-file dane.json`; parametry wejściowe zadeklarowane w pliku, z typami i wartościami domyślnymi. | Musi |
+| F-55 | Praca bez człowieka: kod wyjścia 0 przy sukcesie i różny od 0 przy błędzie, brak pytań w terminalu. Kroki wymagające zatwierdzenia albo dostają zgodę w pliku przepływu, albo przerywają przebieg z czytelnym komunikatem. | Musi |
+| F-56 | Gotowe do crona i Harmonogramu zadań Windows: `diy flow schedule plik.yaml` wypisuje gotowy wpis crontab lub polecenie `schtasks` z pełnymi ścieżkami. | Powinien |
+| F-57 | Log każdego przebiegu w `~/.diy/runs/<data>-<przepływ>/`: wejście, wynik i czas każdego kroku, wywołania narzędzi, końcowy wynik w JSON. `diy flow runs` pokazuje historię. | Musi |
+| F-58 | `diy flow validate plik.yaml` sprawdza składnię, istnienie narzędzi i parametry bez uruchamiania; `diy new flow <nazwa>` tworzy szkielet z przykładem. | Musi |
+| F-59 | Agent-konstruktor (F-15) potrafi też napisać plik przepływu na podstawie opisu słownego. | Może |
+
+**Serwer MCP (gotowe zadania dla innych aplikacji)**
+
+Toolkit wystawia swoje przepływy i narzędzia jako lokalny serwer MCP, więc można je wywoływać z Claude Desktop, VS Code, Cursora i innych klientów MCP.
+
+| ID | Wymaganie | Priorytet |
+| --- | --- | --- |
+| F-60 | `diy mcp` uruchamia serwer MCP na transporcie stdio: bez portu sieciowego i bez własnych kluczy, uruchamiany przez klienta jako proces lokalny. | Musi |
+| F-61 | Każdy przepływ i narzędzie z rejestru jest wystawiane jako narzędzie MCP; opcja w pliku przepływu lub konfiguracji pozwala coś ukryć. | Musi |
+| F-62 | Schemat argumentów narzędzia MCP powstaje automatycznie z parametrów wejściowych przepływu (F-54) lub sygnatury funkcji narzędzia. | Musi |
+| F-63 | Zadania są bezstanowe: przyjmują wejście, zwracają wynik; każde wywołanie zapisuje log przebiegu jak w F-57. | Musi |
+| F-64 | Zatwierdzanie wywołań odbywa się po stronie klienta MCP; dopytanie użytkownika w trakcie zadania przez MCP elicitation. | Musi |
+| F-65 | Postęp długich zadań przekazywany przez powiadomienia o postępie MCP. | Powinien |
+| F-66 | `diy mcp config <klient>` wypisuje gotowy fragment konfiguracji dla Claude Desktop, VS Code i Cursora. | Powinien |
+
+## 4. Wymagania niefunkcjonalne i ograniczenia instalacyjne
+
+Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolkit poleceniem `pip install diy-agent-toolkit` (lub `pipx` / `uv tool install`) i nic poza tym nie musi instalować ani kompilować.
+
+**Instalacja i dystrybucja**
+
+| ID | Wymaganie |
+| --- | --- |
+| N-01 | Nasz pakiet to czysty wheel `py3-none-any`: tylko kod Pythona i pliki danych, bez rozszerzeń w C. |
+| N-02 | Każda zależność obowiązkowa musi mieć gotowe wheele na Windows x64, macOS (arm64 i x64) i Linux x64 dla Pythona 3.11 do 3.14. CI sprawdza to przez `pip download --only-binary=:all:` dla każdej platformy. |
+| N-03 | Zero zewnętrznych programów: brak wymogu Node.js, Dockera, Gita, kompilatora ani bazy danych. Dane trzymane w SQLite (wbudowany w Pythona) i plikach. |
+| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[keyring``]`, `[all]`. Integracja z OpenAI (langchain-openai) jest w instalacji podstawowej, bo to pierwszy dostawca. |
+| N-05 | Wersje zależności przypięte zakresem (np. `deepagents>=0.7,<0.8`), bo deepagents jest przed 1.0 i zmienia API. |
+| N-06 | Możliwa instalacja offline: `pip download` tworzy katalog wheeli, `pip install --no-index --find-links` instaluje bez sieci. |
+| N-07 | Rozmiar instalacji do 60 MB (dziś cały stos to ok. 25 MB). |
+
+**Jakość i wydajność**
+
+| ID | Wymaganie |
+| --- | --- |
+| N-10 | Start `diy` do czatu gotowego do pisania w mniej niż 2 s na typowym laptopie (leniwe importy LangChain). |
+| N-11 | Pierwszy token odpowiedzi widoczny tak szybko, jak poda go dostawca; TUI nie blokuje się podczas pracy agenta. |
+| N-12 | Działa w Windows Terminal, PowerShell, cmd, macOS Terminal, iTerm2 i typowych terminalach Linuksa, także przez SSH. Tryb uproszczony (bez pełnego ekranu) dla terminali bez obsługi. |
+| N-13 | Pokrycie testami rdzenia co najmniej 80%, testy bez sieci dzięki atrapie modelu. |
+| N-14 | Typowanie statyczne (mypy lub pyright) i lint (ruff) w CI. |
+
+**Bezpieczeństwo i prywatność**
+
+| ID | Wymaganie |
+| --- | --- |
+| N-20 | Klucze API nigdy nie trafiają do logów, historii rozmów ani plików projektu. |
+| N-21 | Brak telemetrii domyślnie. LangSmith wyłączony, chyba że użytkownik go włączy. |
+| N-22 | Przy modelu lokalnym żadne dane nie opuszczają komputera. |
+| N-23 | Narzędzia z `tools/` to kod uruchamiany z pełnymi prawami użytkownika; dokumentacja i ostrzeżenie przy pierwszym wczytaniu obcego katalogu. |
+
+**Użyteczność i utrzymanie**
+
+| ID | Wymaganie |
+| --- | --- |
+| N-30 | Interfejs i dokumentacja po polsku i angielsku; język wybierany automatycznie z ustawień systemu. |
+| N-31 | Od instalacji do pierwszego własnego narzędzia w mniej niż 10 minut według samouczka. |
+| N-32 | Czytelne komunikaty błędów z sugestią naprawy, bez surowych stack trace'ów (pełny ślad w trybie `--debug`). |
+| N-33 | Licencja otwarta (proponowana MIT), wersjonowanie semantyczne. |

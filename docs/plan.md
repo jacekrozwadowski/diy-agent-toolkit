@@ -1,0 +1,196 @@
+# DIY Agent Toolkit: plan działania
+
+4 grudnia 2026 · @kursantbnp11
+
+> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 5 grudnia 2026.
+
+Wymagania funkcjonalne (F-xx) i niefunkcjonalne (N-xx): zob. [wymagania.md](wymagania.md).
+
+## 1. Cel i zakres
+
+DIY Agent Toolkit to instalowany jednym poleceniem `pip install` pakiet w Pythonie, który pozwala na własnym komputerze w kilka minut zbudować, uruchomić i rozwijać własne narzędzia oparte o agentów LLM. Pracuje się z nim w terminalu, w stylu Claude Code: rozmowa z agentem, podgląd jego kroków, zatwierdzanie zmian.
+
+**W zakresie (wersja 1.0):**
+
+- Interaktywny czat terminalowy (TUI) z agentem zbudowanym na deepagents i LangGraph.
+- Tworzenie własnych narzędzi trzema drogami: funkcja w Pythonie, katalog skilla (SKILL.md), serwer MCP.
+- Definiowanie własnych agentów i podagentów w pliku konfiguracyjnym, bez pisania kodu.
+- Generowanie szkieletu nowego narzędzia lub agenta poleceniem (scaffold), także z pomocą samego agenta.
+- Automatyzacje: pliki przepływów (YAML lub Python) łączące kroki stałe z krokami agenta, uruchamiane bez TUI, także z crona lub Harmonogramu zadań Windows.
+- Serwer MCP (`diy mcp`, stdio) wystawiający przepływy i narzędzia jako gotowe zadania dla Claude Desktop, VS Code i Cursora.
+- Wybór dostawcy modelu w konfiguracji (chmura lub model lokalny).
+
+**Poza zakresem 1.0:** interfejs webowy i desktopowy, praca wieloosobowa, hosting w chmurze, własny sklep z narzędziami, trenowanie modeli.
+
+**Słownik pojęć**
+
+| Pojęcie | Znaczenie w tym projekcie |
+| --- | --- |
+| Narzędzie (tool) | Funkcja, którą agent może wywołać, np. „pobierz kurs walut”. |
+| Skill | Katalog z plikiem SKILL.md: instrukcje i skrypty ładowane przez agenta, gdy są potrzebne. |
+| Agent | Model LLM + prompt systemowy + zestaw narzędzi i skilli, uruchamiany jako graf LangGraph. |
+| Podagent | Agent wywoływany przez innego agenta narzędziem `task`, z własnym kontekstem. |
+| Workspace | Katalog projektu użytkownika, w którym agent czyta i pisze pliki. |
+| Profil | Nazwany zestaw ustawień: dostawca, model, uprawnienia. |
+| Wątek (thread) | Zapisana rozmowa, którą można wznowić. |
+
+## 2. Stan technologii (sprawdzony 4 grudnia 2026)
+
+Cały potrzebny stos jest dziś dostępny jako gotowe wheele na Windows, macOS i Linux dla Pythona 3.11 do 3.14, więc wymóg „bez kompilacji” jest wykonalny. Sprawdziłem to, pobierając pełne drzewo zależności z flagą `--only-binary=:all:` dla platform win_amd64, macosx_11_0_arm64 i manylinux2014_x86_64: 75 paczek, około 25 MB, ani jednej do kompilacji.
+
+| Biblioteka | Wersja na PyPI | Python | Rola w projekcie |
+| --- | --- | --- | --- |
+| [deepagents](https://pypi.org/project/deepagents/) | 0.7.44 | 3.11+ | Rdzeń agenta: planowanie, pliki, podagenci, skille, pamięć |
+| [langgraph](https://pypi.org/project/langgraph/) | 1.2.25 | 3.10+ | Graf wykonania, checkpointy, przerwania (human-in-the-loop) |
+| [langchain](https://pypi.org/project/langchain/) | 1.5.2 | 3.11+ | Integracje modeli i narzędzi, adapter MCP |
+| [langchain-core](https://pypi.org/project/langchain-core/) | 1.9.0 | 3.11+ | Interfejsy narzędzi i modeli |
+| [textual](https://pypi.org/project/textual/) | 8.2.8 | 3.9+ | Pełnoekranowy interfejs terminalowy |
+| [rich](https://pypi.org/project/rich/) | 15.0.0 | 3.9+ | Formatowanie, Markdown i kolory w terminalu |
+| [typer](https://pypi.org/project/typer/) | 0.29.3 | 3.11+ | Polecenia CLI i podpowiedzi |
+
+**Co daje deepagents „z pudełka”** ([dokumentacja](https://docs.langchain.com/oss/python/deepagents/customization), [harness](https://docs.langchain.com/oss/python/deepagents/harness/index.html)):
+
+- Funkcja `create_deep_agent(model, tools, system_prompt, subagents, skills, memory, permissions, backend, interrupt_on, checkpointer, store, …)`.
+- Wbudowane narzędzia: `write_todos`, `ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`, `execute` (tylko z backendem, który uruchamia komendy) i `task` (podagenci).
+- Backendy plików: w stanie rozmowy (domyślny), na dysku, z uruchamianiem komend lokalnie, w magazynie LangGraph oraz złożony (routing po ścieżce).
+- Skille jako katalogi z SKILL.md ładowane stopniowo, pamięć projektu z AGENTS.md, uprawnienia do ścieżek, zatwierdzanie wywołań (`interrupt_on`), obsługa MCP, automatyczne streszczanie długiego kontekstu.
+
+**Ważne dla decyzji:** LangChain ma własne [Deep Agents CLI](https://www.langchain.com/blog/introducing-deepagents-cli). Pakiet `deepagents-cli` 0.3.0 na PyPI jest dziś cienkim klientem (zależy od `langgraph-sdk`), a pełny CLI instaluje się skryptem. Nasz toolkit nie powinien go dublować: jego wartość to tworzenie i uruchamianie *własnych* narzędzi, po polsku, z instalacją jednym wheelem.
+
+**Haczyk do pilnowania:** `deepagents` 0.7.44 ciągnie obowiązkowo `langchain-anthropic` i `langchain-google-genai`, nawet gdy używamy innego dostawcy. To kilka MB zbędnych paczek, ale nie blokuje instalacji.
+
+## 5. Architektura i zależności
+
+Większość pracy robią deepagents i LangGraph; nasz kod to interfejs, rejestr narzędzi, fabryka agentów i warstwa uprawnień. Dzięki temu zmiany w deepagents dotykają jednego modułu, a nie całego programu.
+
+**Architektura: 4 warstwy** — nasz kod to cienka warstwa między terminalem a deepagents.
+
+```
+Ty w terminalu
+      │
+      ▼
+┌─ Interfejs ───────────────────────────────────────────────────────────┐
+│ Czat TUI (Textual, podgląd kroków)                                    │
+│ Tryb wsadowy (diy run, wynik tekst lub JSON)                          │
+│ Polecenia CLI (init, new, doctor, tools)                              │
+└───────────────────────────────────────────────────────────────────────┘
+      │
+      ▼
+┌─ Rdzeń toolkitu (nasz kod) ───────────────────────────────────────────┐
+│ Konfiguracja: profile i modele, klucze z .env                         │
+│ Rejestr narzędzi: tools/, skills/, serwery MCP                        │
+│ Fabryka agentów: pliki agentów TOML, create_deep_agent                │
+│ Uprawnienia: zatwierdzanie, dziennik wywołań                          │
+└───────────────────────────────────────────────────────────────────────┘
+      │
+      ▼
+┌─ Silnik (gotowe biblioteki) ──────────────────────────────────────────┐
+│ deepagents: planowanie, pliki, podagenci, skille, pamięć              │
+│ LangGraph + LangChain: graf, checkpointy SQLite, przerwania, MCP      │
+└───────────────────────────────────────────────────────────────────────┘
+      │
+      ▼
+┌─ Zasoby zewnętrzne ───────────────────────────────────────────────────┐
+│ Dostawca modelu: chmura albo lokalny                                  │
+│ Workspace: pliki projektu, AGENTS.md                                  │
+│ Serwery MCP: osobne procesy lub HTTP                                  │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+Rdzeń nie zależy od interfejsu: TUI i tryb wsadowy korzystają z tej samej fabryki agentów.
+
+**Układ pakietu (proponowany)**
+
+```
+diy_agent_toolkit/
+  cli/        polecenia Typer: init, new, run, doctor, tools
+  tui/        aplikacja Textual: czat, panel kroków, okna zatwierdzeń
+  core/
+    config.py     profile, modele, klucze (TOML + .env)
+    registry.py   wykrywanie narzędzi, skilli, serwerów MCP
+    factory.py    składanie agenta przez create_deep_agent
+    permissions.py  uprawnienia, lista dozwolonych komend, dziennik
+    providers.py  adaptery dostawców modeli
+  templates/  szablony dla diy new (narzędzie, skill, agent)
+  builtin/    wbudowane agenty, w tym agent-konstruktor
+```
+
+**Pliki użytkownika**
+
+| Miejsce | Zawartość |
+| --- | --- |
+| `~/.diy/config.toml` | Profile, domyślny model, serwery MCP dostępne wszędzie |
+| `~/.diy/tools/`, `~/.diy/skills/` | Narzędzia i skille globalne |
+| `~/.diy/threads.sqlite` | Zapisane rozmowy (checkpointer LangGraph) |
+| `<projekt>/.diy/` | Narzędzia, skille, agenci i konfiguracja tylko tego projektu |
+| `<projekt>/AGENTS.md` | Pamięć i zasady projektu |
+
+**Zależności**
+
+| Pakiet | Rodzaj | Uwagi |
+| --- | --- | --- |
+| deepagents `>=0.7,<0.8` | obowiązkowa | Ciągnie langchain, langgraph, langchain-anthropic, langchain-google-genai |
+| langgraph-checkpoint-sqlite | obowiązkowa | Zapis rozmów w SQLite; wheele sprawdzone na 3 platformach |
+| textual, rich, typer, prompt-toolkit | obowiązkowa | Interfejs |
+| python-dotenv, tomli-w | obowiązkowa | Konfiguracja (odczyt TOML jest w Pythonie od 3.11) |
+| langchain-openai | obowiązkowa | Pierwszy dostawca: OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama) |
+| langchain-ollama | extra `[ollama]` | Modele lokalne |
+| langchain-mcp-adapters | extra `[mcp]` | Serwery MCP |
+| keyring | extra `[keyring]` | Klucze w systemowym magazynie haseł |
+| pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
+
+## 6. Plan działania: etapy i kamienie milowe
+
+Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trzech systemach, potem budujemy od rdzenia do interfejsu. Każdy etap kończy się działającą wersją, którą można zainstalować i wypróbować.
+
+**Wersja 1.0 w około 13 tygodni, w sześciu etapach**
+
+| Etap | Czas | Zakres prac | Kamień milowy |
+| --- | --- | --- | --- |
+| Etap 0 · Fundament | ok. 1 tydzień | Repozytorium, pyproject, CI z testem wheeli na 3 systemach, szkielet polecenia diy | M0: instalacja z pliku .whl działa na Windows, macOS i Linux |
+| Etap 1 · Rdzeń agenta | ok. 2 tygodnie | Konfiguracja i profile, adapter dostawcy, fabryka agentów na create_deep_agent, diy run | M1: diy run wykonuje zadanie i używa narzędzi plikowych w workspace |
+| Etap 2 · Interfejs terminalowy | ok. 2–3 tygodnie | Czat w Textual, strumieniowanie, panel kroków i zadań, zatwierdzanie z diffem, polecenia / | M2: pełna rozmowa z agentem w TUI, zapis i wznawianie wątków |
+| Etap 3 · Własne narzędzia, automatyzacje i serwer MCP | ok. 4 tygodnie | Rejestr tools/ i skills/, MCP, agenci TOML, diy new, przepływy YAML z logiem, serwer diy mcp (stdio) | M3: własne narzędzie w 10 minut; przepływ działa z crona i jako narzędzie w kliencie MCP |
+| Etap 4 · Agent-konstruktor i bezpieczeństwo | ok. 2 tygodnie | Agent piszący narzędzia z opisu, uprawnienia, lista dozwolonych komend, dziennik, drugi dostawca | M4: agent tworzy i testuje działające narzędzie na podstawie opisu słownego |
+| Etap 5 · Wydanie 1.0 | ok. 1–2 tygodnie | Dokumentacja PL i EN, samouczek, diy doctor, testy na modelu lokalnym, publikacja wheela | M5: wydanie 1.0 spełnia wszystkie wymagania z priorytetem Musi |
+
+Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach. Po 1.0 kandydaci do dalszych wersji to eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
+
+## 7. Założenia, ryzyka i otwarte pytania
+
+**Założenia przyjęte w tym dokumencie** (do potwierdzenia)
+
+- Minimalny Python 3.11, bo tego wymagają deepagents i langchain 1.x.
+- Interfejs pełnoekranowy na Textual; prostszy tryb liniowy na prompt_toolkit + Rich jako zapas.
+- Konfiguracja w TOML, rozmowy w SQLite przez checkpointer LangGraph.
+- Robocza nazwa pakietu `diy-agent-toolkit`, polecenie `diy`.
+- Odbiorca: osoba umiejąca napisać prostą funkcję w Pythonie, pracująca sama na swoim komputerze.
+- Decyzja z 4 grudnia 2026: pierwszy dostawca to OpenAI i serwery zgodne z jego API (LM Studio, vLLM, Ollama w trybie zgodności). Jedna integracja daje chmurę i model lokalny; kolejny dostawca dopiero w etapie 4.
+
+**Ryzyka**
+
+| Ryzyko | Skutek | Jak ograniczamy |
+| --- | --- | --- |
+| deepagents (0.7.x) zmienia API między wersjami | Psują się nasze adaptery | Cienka warstwa adaptera, przypięty zakres wersji, test zgodności w CI co tydzień z najnowszą wersją |
+| Nowa zależność bez wheela na którejś platformie | Instalacja wymaga kompilatora | Kontrola `--only-binary` w CI dla każdej platformy przed wydaniem |
+| Model lokalny słabo wywołuje narzędzia | Agent nie działa na Ollamie | Lista sprawdzonych modeli, testy scenariuszy na modelu lokalnym |
+| Textual źle działa w starym terminalu Windows | Nieczytelny interfejs | Tryb uproszczony `--plain` |
+| Własne narzędzia to dowolny kod | Szkoda na komputerze użytkownika | Zatwierdzanie, ostrzeżenia, dziennik wywołań; brak automatycznego pobierania narzędzi z sieci |
+| Pokrywanie się z oficjalnym Deep Agents CLI | Projekt traci sens | Skupienie na tworzeniu narzędzi, scaffoldzie i agencie-konstruktorze |
+
+**Otwarte pytania do Ciebie**
+
+- [ ] Który drugi dostawca w etapie 4: Anthropic (już instalowany przez deepagents) czy Google Gemini? Pierwszy jest ustalony: OpenAI i serwery zgodne z jego API.
+- [ ] Czy praca w pełni offline (tylko model lokalny) jest wymaganiem 1.0, czy dodatkiem?
+- [ ] Na jakim systemie pracujesz głównie (Windows, macOS, Linux)? Ten system testujemy najdokładniej.
+- [ ] Czy toolkit ma być publikowany na PyPI, czy wystarczy wheel do pobrania (np. z GitHuba)?
+- [ ] Czy zakładamy repozytorium na GitHubie teraz, żeby zacząć etap 0?
+- [ ] Ostateczna nazwa pakietu i polecenia.
+- [ ] Język domyślny interfejsu: polski, angielski, czy oba od pierwszej wersji?
+
+## Źródła
+
+- [Deep Agents: customization](https://docs.langchain.com/oss/python/deepagents/customization)
+- [Deep Agents: harness](https://docs.langchain.com/oss/python/deepagents/harness/index.html)
+- [Introducing Deep Agents CLI](https://www.langchain.com/blog/introducing-deepagents-cli)
+- Wersje i zależności: PyPI JSON API dla [deepagents](https://pypi.org/project/deepagents/), [deepagents-cli](https://pypi.org/project/deepagents-cli/), [langgraph](https://pypi.org/project/langgraph/), [langchain](https://pypi.org/project/langchain/), [textual](https://pypi.org/project/textual/), sprawdzone 4 grudnia 2026.

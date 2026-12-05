@@ -3,6 +3,7 @@ import sys
 
 import pytest
 
+from conftest import plain
 from diy_agent_toolkit import COMMAND_NAME, __version__
 from diy_agent_toolkit.cli import main
 
@@ -15,7 +16,7 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_no_args_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
-    out = capsys.readouterr().out
+    out = plain(capsys.readouterr().out)
     assert f"Usage: {COMMAND_NAME}" in out
     assert "init" in out
     assert "run" in out
@@ -23,7 +24,7 @@ def test_no_args_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_unknown_option_fails(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--nie-ma-takiej-opcji"]) == 2
-    assert "--nie-ma-takiej-opcji" in capsys.readouterr().err
+    assert "--nie-ma-takiej-opcji" in plain(capsys.readouterr().err)
 
 
 def test_run_without_task_is_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
@@ -32,7 +33,7 @@ def test_run_without_task_is_usage_error(capsys: pytest.CaptureFixture[str]) -> 
 
 def test_subcommand_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run", "--help"]) == 0
-    out = capsys.readouterr().out
+    out = plain(capsys.readouterr().out)
     assert "--read-only" in out
     assert "[AGENT] ZADANIE" in out
 

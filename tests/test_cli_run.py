@@ -99,7 +99,7 @@ def test_run_read_only(workspace: Path, use_fake: FakeProvider) -> None:
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (["run", "analityk", "zadanie"], "Nie znam agenta 'analityk'"),
+        (["run", "analityk", "zadanie"], "Nie ma agenta 'analityk'"),
         (["run", "a", "b", "c"], "Za dużo argumentów"),
         (["run", "   "], "Puste zadanie"),
         (["run", "-p", "brak", "x"], "Nie ma profilu 'brak'"),

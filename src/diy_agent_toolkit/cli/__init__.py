@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
-from diy_agent_toolkit.cli import chat_cmd, init_cmd, run_cmd
+from diy_agent_toolkit.cli import chat_cmd, init_cmd, new_cmd, run_cmd, tools_cmd
 from diy_agent_toolkit.cli._common import state
 
 app = typer.Typer(
@@ -43,6 +43,8 @@ app.command(
     ),
     epilog='Przykład: diy run "Podsumuj pliki .md w tym katalogu"',
 )(run_cmd.run)
+app.add_typer(new_cmd.app, name="new")
+app.add_typer(tools_cmd.app, name="tools")
 
 
 def _version(value: bool) -> None:
@@ -77,11 +79,14 @@ def root(
     plain: Annotated[
         bool, typer.Option("--plain", help="Czat w trybie liniowym (bez pełnego ekranu).")
     ] = False,
+    agent: Annotated[
+        str, typer.Option("--agent", "-a", help="Czat: agent z .diy/agents/<nazwa>.toml.")
+    ] = "default",
 ) -> None:
     state["debug"] = debug
     if ctx.invoked_subcommand is None:
         # Samo `diy` otwiera czat w bieżącym katalogu (F-01).
-        chat_cmd.chat(resume=resume, cont=cont, plain=plain)
+        chat_cmd.chat(resume=resume, cont=cont, plain=plain, agent_name=agent)
 
 
 def _quiet_telemetry() -> None:

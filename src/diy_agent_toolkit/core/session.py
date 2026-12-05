@@ -20,12 +20,17 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from diy_agent_toolkit.core.config import Profile, Settings
-from diy_agent_toolkit.core.factory import APPROVAL_TOOLS, AgentOptions, build_agent
+from diy_agent_toolkit.core.factory import build_agent
 from diy_agent_toolkit.core.runner import ToolCall
 from diy_agent_toolkit.core.threads import ThreadInfo, ThreadStore, new_thread_id
+
+if TYPE_CHECKING:
+    from diy_agent_toolkit.core.registry import Registry
+
+DEFAULT_AGENT = "default"
 
 RESULT_PREVIEW = 200
 DIFF_CONTEXT = 3
@@ -255,8 +260,14 @@ class ChatSession:
         read_only: bool = False,
         thread_id: str | None = None,
         recursion_limit: int = 100,
+        registry: Registry | None = None,
+        agent_name: str = DEFAULT_AGENT,
     ) -> None:
+        from diy_agent_toolkit.core.registry import Registry
+
         self.settings = settings
+        self.registry = registry if registry is not None else Registry(workspace=workspace)
+        self.agent_name = agent_name
         self.profile = profile
         self.workspace = workspace.resolve()
         self.store = store
@@ -273,11 +284,17 @@ class ChatSession:
     # --- budowa i konfiguracja ---
 
     def _build(self) -> Any:
-        options = AgentOptions(
-            workspace=self.workspace,
+        from diy_agent_toolkit.core.builder import resolve
+
+        self.resolved = resolve(self.registry, self.agent_name)
+        options = self.resolved.options(
+            self.workspace,
+            settings=self.settings,
+            model_factory=self._model_factory,
             read_only=self.read_only,
-            approval_tools=APPROVAL_TOOLS,
+            approval=True,
         )
+        self.approval_tools = options.approval_tools
         return build_agent(
             self._model_factory(self.profile), options, checkpointer=self.store.checkpointer
         )

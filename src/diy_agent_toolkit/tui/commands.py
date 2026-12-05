@@ -66,23 +66,33 @@ def help_text(keys: str) -> str:
 
 
 def tools_text(session: ChatSession) -> str:
-    from diy_agent_toolkit.core.factory import APPROVAL_TOOLS
-
     names = session.tool_names()
-    marked = [f"{n} *" if n in APPROVAL_TOOLS else n for n in names]
+    approval = set(session.approval_tools)
+    marked = [f"{n} *" if n in approval else n for n in names]
     note = "* wymaga zatwierdzenia"
     if session.always_allowed:
         note += f"; zatwierdzone na stałe w tej sesji: {', '.join(sorted(session.always_allowed))}"
     if session.read_only:
         note += "; tryb tylko do odczytu"
-    return f"Narzędzia: {', '.join(marked)}\n{note}"
+    lines = [f"Narzędzia: {', '.join(marked)}", note]
+    skills = [s.name for s in session.resolved.skills]
+    if skills:
+        lines.append(f"Skille: {', '.join(skills)}")
+    if session.registry.untrusted:
+        lines.append("Narzędzia projektu nie są wczytane: zaufaj katalogowi (diy tools trust).")
+    return "\n".join(lines)
 
 
-def agents_text() -> str:
-    return (
-        "Agenci: default (wbudowany: pliki w workspace, lista zadań, podagent).\n"
-        "Własni agenci z plików TOML pojawią się w etapie 3."
-    )
+def agents_text(session: ChatSession) -> str:
+    lines = []
+    for name in session.registry.agent_names():
+        definition = session.registry.agent(name)
+        mark = "●" if name == session.agent_name else " "
+        about = definition.description or "(bez opisu)"
+        lines.append(f"{mark} {name}  {about}")
+    lines.append("")
+    lines.append("Inny agent: diy chat --agent <nazwa>. Nowy: diy new agent <nazwa>.")
+    return "\n".join(lines)
 
 
 def model_text(session: ChatSession) -> str:

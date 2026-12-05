@@ -342,3 +342,39 @@ def test_mention_autocomplete_and_attach(store: ThreadStore, workspace: Path) ->
         assert texts(app, UserMessage) == ["> pokaż @docs/plan.md"]
 
     run_app(app, scenario)
+
+
+@pytest.mark.parametrize("size", [(80, 18), (100, 24), (120, 40)])
+def test_approval_buttons_visible_with_long_diff(
+    store: ThreadStore, workspace: Path, size: tuple[int, int]
+) -> None:
+    """Długi diff w niskim terminalu: przewija się podgląd, a przyciski zostają na ekranie."""
+    content = "".join(f"2026-11-{i:02d};pozycja {i};{i * 10}.00;EUR\n" for i in range(1, 41))
+    (workspace / "dane.csv").write_text(content.replace("EUR", "PLN"), encoding="utf-8")
+    model = fake_model(tool_call("write_file", file_path="/dane.csv", content=content), "Gotowe.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def main() -> None:
+        async with app.run_test(size=size) as pilot:
+            await wait_ready(app, pilot)
+            await type_and_send(app, pilot, "zapisz")
+            screen = app.screen
+            assert isinstance(screen, ApprovalScreen)
+            await pilot.pause(0.1)
+            height = size[1]
+            for selector in ("#approve", "#reject", "#always", "#approval-keys"):
+                region = screen.query_one(selector).region
+                assert region.height > 0, selector
+                assert region.y >= 0 and region.bottom <= height, (selector, region, size)
+            box = screen.query_one("#approval").region
+            assert box.bottom <= height
+            assert screen.query_one("#approve").region.bottom <= box.bottom
+            diff = screen.query_one("#approval-diff")
+            assert diff.max_scroll_y > 0
+            await pilot.press("pagedown")
+            assert diff.scroll_y > 0
+            await pilot.press("t")
+            await settle(app, pilot)
+            assert (workspace / "dane.csv").read_text(encoding="utf-8") == content
+
+    asyncio.run(main())

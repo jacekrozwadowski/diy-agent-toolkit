@@ -113,6 +113,7 @@ class ChatApp(App[None]):
     #approval-diff { height: auto; max-height: 30; border: solid $primary-background; }
     #approval-buttons { height: auto; margin-top: 1; }
     #approval-buttons Button { margin-right: 2; }
+    #approval-keys { color: $text-muted; }
     #resume-list { height: auto; max-height: 20; margin-top: 1; }
     """
 
@@ -210,9 +211,10 @@ class ChatApp(App[None]):
         info = session.info()
         title = f" · {info.title}" if info and info.title else ""
         mode = " · tylko odczyt" if session.read_only else ""
+        agent = f" · agent {session.agent_name}" if session.agent_name != "default" else ""
         self.query_one("#top", Static).update(
             Text(
-                f"{COMMAND_NAME} · {session.profile.name} · {session.profile.model} · "
+                f"{COMMAND_NAME}{agent} · {session.profile.name} · {session.profile.model} · "
                 f"{session.workspace}{mode} · rozmowa {session.thread_id}{title}"
             )
         )
@@ -356,7 +358,7 @@ class ChatApp(App[None]):
             return
         session = self.session
         if name == "/agents":
-            self.note(commands.agents_text())
+            self.note(commands.agents_text(session))
         elif name == "/tools":
             self.note(commands.tools_text(session))
         elif name == "/model":

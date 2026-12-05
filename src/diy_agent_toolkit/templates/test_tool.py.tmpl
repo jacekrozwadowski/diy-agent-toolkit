@@ -1,0 +1,17 @@
+"""Test narzędzia $name.
+
+Uruchom: diy tools test $name   (albo pytest, jeśli go masz).
+Każda funkcja test_* bez parametrów jest wywoływana; błąd assert oznacza porażkę.
+"""
+
+from $module import $func
+
+
+def test_liczy_slowa() -> None:
+    wynik = $func.invoke({"tekst": "Ala ma kota"})
+    assert wynik == {"slowa": 3, "znaki": 11}
+
+
+def test_min_dlugosc() -> None:
+    wynik = $func.invoke({"tekst": "Ala ma kota", "min_dlugosc": 3})
+    assert wynik["slowa"] == 2

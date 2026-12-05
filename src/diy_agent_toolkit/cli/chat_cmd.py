@@ -5,14 +5,13 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME
-from diy_agent_toolkit.cli._common import guarded
+from diy_agent_toolkit.cli._common import eprint, guarded, load_cli_registry, registry_notes
 from diy_agent_toolkit.core.errors import ConfigError
 
 if TYPE_CHECKING:
@@ -101,17 +100,22 @@ def chat(
             help="Tryb liniowy bez pełnego ekranu (stare terminale, SSH, przekierowane wejście).",
         ),
     ] = False,
+    agent_name: Annotated[
+        str,
+        typer.Option("--agent", "-a", help="Agent z .diy/agents/<nazwa>.toml (domyślnie default)."),
+    ] = "default",
 ) -> int:
     from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core.builder import pick_profile
     from diy_agent_toolkit.core.threads import ThreadStore
 
     workspace = _workspace(workspace_opt)
     config.load_env_files(workspace)
     settings = config.load_settings(workspace)
-    profile: Profile = settings.profile(profile_name)
-    if model_name:
-        profile = replace(profile, model=model_name)
+    registry = load_cli_registry(workspace, settings, ask=True)
+    profile: Profile = pick_profile(settings, registry.agent(agent_name), profile_name, model_name)
     providers.require_api_key(profile)
+    notes = registry_notes(registry)
 
     store = ThreadStore()
     try:
@@ -130,12 +134,16 @@ def chat(
                 model_factory=lambda p: providers.build_chat_model(p, settings.network),
                 read_only=read_only,
                 thread_id=thread_id,
+                registry=registry,
+                agent_name=agent_name,
             )
 
         if _plain_wanted(plain):
             from diy_agent_toolkit.tui.plain import PlainChat
             from diy_agent_toolkit.tui.widgets import InputHistory
 
+            for note in notes:
+                eprint(note)
             return PlainChat(
                 make_session(),
                 error_formatter=format_error,
@@ -144,7 +152,8 @@ def chat(
 
         from diy_agent_toolkit.tui.app import ChatApp
 
-        banner = f"Sieć: {settings.network.describe()}" if settings.network.proxy else ""
+        lines = [f"Sieć: {settings.network.describe()}"] if settings.network.proxy else []
+        banner = "\n".join([*lines, *notes])
         app = ChatApp(
             make_session,
             history_path=history_path,

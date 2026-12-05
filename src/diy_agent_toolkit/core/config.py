@@ -94,6 +94,10 @@ class Settings:
     profiles: Mapping[str, Profile] = field(default_factory=dict)
     network: NetworkSettings = field(default_factory=NetworkSettings)
     sources: tuple[Path, ...] = ()
+    # Serwery MCP z sekcji [mcp_servers.<nazwa>] (F-12), osobno z pliku użytkownika
+    # i projektu, bo serwery projektu wymagają zaufania do katalogu (N-23).
+    user_mcp: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    project_mcp: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     def profile(self, name: str | None = None) -> Profile:
         """Zwraca profil o podanej nazwie albo domyślny."""
@@ -175,16 +179,18 @@ def load_settings(workspace: Path | None = None) -> Settings:
     default_profile = "openai"
     network = NetworkSettings()
     sources: list[Path] = []
+    mcp: dict[str, dict[str, Mapping[str, Any]]] = {"user": {}, "project": {}}
 
-    paths = [user_config_path()]
+    paths = [("user", user_config_path())]
     if workspace is not None:
-        paths.append(project_config_path(workspace))
+        paths.append(("project", project_config_path(workspace)))
 
-    for path in paths:
+    for scope, path in paths:
         if not path.is_file():
             continue
         data = _read_toml(path)
         sources.append(path)
+        mcp[scope] = _mcp_section(data, path)
         if "default_profile" in data:
             default_profile = str(data["default_profile"])
         raw_network = data.get("network", {})
@@ -205,7 +211,32 @@ def load_settings(workspace: Path | None = None) -> Settings:
         profiles=profiles,
         network=network,
         sources=tuple(sources),
+        user_mcp=mcp["user"],
+        project_mcp=mcp["project"],
     )
+
+
+def _mcp_section(data: Mapping[str, Any], path: Path) -> dict[str, Mapping[str, Any]]:
+    raw = data.get("mcp_servers", {})
+    if not isinstance(raw, dict):
+        raise ConfigError(f"W pliku {path} sekcja [mcp_servers] ma zły format.")
+    out: dict[str, Mapping[str, Any]] = {}
+    for name, server in raw.items():
+        if not isinstance(server, dict):
+            raise ConfigError(
+                f"W pliku {path} serwer MCP {name!r} musi być tabelą TOML.",
+                hint=f'Np. [mcp_servers.{name}] z polem command = "..." albo url = "...".',
+            )
+        out[str(name)] = server
+    return out
+
+
+def project_mcp_servers(workspace: Path) -> dict[str, Mapping[str, Any]]:
+    """Serwery MCP zdefiniowane tylko w konfiguracji projektu."""
+    path = project_config_path(workspace)
+    if not path.is_file():
+        return {}
+    return _mcp_section(_read_toml(path), path)
 
 
 def profile_to_dict(profile: Profile) -> dict[str, Any]:

@@ -211,3 +211,58 @@ def test_plain_chat_attaches_mentioned_file(
     assert "Pominięto @.env" in out
     sent = str(use_fake.model.prompts[0][-1].content)
     assert '<file path="/dane.csv">\na;b\n1;2\n</file>' in sent
+
+
+TOOL_FILE = (
+    "from diy_agent_toolkit import tool\n\n@tool\ndef licz(tekst: str) -> int:\n"
+    '    """Liczy słowa."""\n    return len(tekst.split())\n'
+)
+
+
+def test_chat_with_custom_agent(
+    workspace: Path,
+    use_fake: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from diy_agent_toolkit.core import registry
+
+    tools = workspace / ".diy" / "tools"
+    tools.mkdir(parents=True)
+    (tools / "licz.py").write_text(TOOL_FILE, encoding="utf-8")
+    agents = workspace / ".diy" / "agents"
+    agents.mkdir()
+    (agents / "liczydlo.toml").write_text('description = "Liczy słowa"\n', encoding="utf-8")
+    registry.trust(workspace)
+    use_fake.model = fake_model(tool_call("licz", tekst="a b c"), "Trzy.")
+    interactive(monkeypatch, ["Ile słów?", "/agents", "/tools"])
+    assert main(["chat", "--plain", "--agent", "liczydlo"]) == 0
+    out = plain(capsys.readouterr().out)
+    assert "agent liczydlo" in out
+    assert "Trzy." in out
+    assert "● liczydlo  Liczy słowa" in out
+    assert "licz" in out.split("Narzędzia:")[1]
+
+
+def test_chat_asks_to_trust_project_tools(
+    workspace: Path,
+    use_fake: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from diy_agent_toolkit.core import registry
+
+    tools = workspace / ".diy" / "tools"
+    tools.mkdir(parents=True)
+    (tools / "licz.py").write_text(TOOL_FILE, encoding="utf-8")
+    interactive(monkeypatch, ["n", "/tools"])
+    assert main(["chat", "--plain"]) == 0
+    captured = capsys.readouterr()
+    assert "diy tools trust" in plain(captured.err)
+    assert not registry.is_trusted(workspace)
+
+    interactive(monkeypatch, ["t", "/tools"])
+    assert main(["chat", "--plain"]) == 0
+    out = plain(capsys.readouterr().out)
+    assert registry.is_trusted(workspace)
+    assert "licz" in out.split("Narzędzia:")[1]

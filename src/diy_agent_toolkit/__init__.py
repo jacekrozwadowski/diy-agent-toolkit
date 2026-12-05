@@ -5,4 +5,14 @@ __version__ = "0.1.0.dev0"
 # Robocza nazwa polecenia. Musi być zgodna z kluczem w [project.scripts] w pyproject.toml.
 COMMAND_NAME = "diy"
 
-__all__ = ["COMMAND_NAME", "__version__"]
+__all__ = ["COMMAND_NAME", "__version__", "tool"]
+
+
+def __getattr__(name: str) -> object:
+    # Leniwy import: ``from diy_agent_toolkit import tool`` w plikach narzędzi, bez
+    # spowalniania startu polecenia ``diy`` (N-10).
+    if name == "tool":
+        from diy_agent_toolkit.sdk import tool
+
+        return tool
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

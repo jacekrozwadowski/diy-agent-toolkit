@@ -1,0 +1,21 @@
+"""Własne narzędzie: $name.
+
+Agent widzi każdą funkcję z dekoratorem @tool w tym pliku. Model wybiera narzędzie
+na podstawie nazwy funkcji, opisu (docstring) i opisów parametrów, więc pisz je
+konkretnie. Sprawdzenie bez modelu: diy tools test $name
+"""
+
+from typing import Annotated
+
+from diy_agent_toolkit import tool
+
+
+# @tool(risky=True) sprawia, że w czacie każde wywołanie czeka na Twoją zgodę.
+@tool
+def $func(
+    tekst: Annotated[str, "Tekst do przeanalizowania"],
+    min_dlugosc: Annotated[int, "Licz tylko słowa o co najmniej tylu literach"] = 1,
+) -> dict[str, int]:
+    """Liczy słowa i znaki w tekście. Użyj, gdy użytkownik pyta o długość tekstu."""
+    slowa = [s for s in tekst.split() if len(s) >= min_dlugosc]
+    return {"slowa": len(slowa), "znaki": len(tekst)}

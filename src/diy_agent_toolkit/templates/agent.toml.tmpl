@@ -1,0 +1,31 @@
+# Agent $name. Uruchomienie:
+#   diy run $name "zadanie"     (jedno zadanie)
+#   diy chat --agent $name      (czat)
+
+description = "Opisz jednym zdaniem, czym zajmuje się agent."
+
+# Instrukcje dopisywane do wbudowanych zasad (workspace, bezpieczeństwo).
+prompt = """
+Jesteś asystentem do ...
+Odpowiadaj krótko i po polsku.
+"""
+
+# Narzędzia z rejestru (diy tools list). Brak pola = wszystkie, [] = żadne.
+# Można używać wzorców, np. "fetch__*" dla wszystkich narzędzi serwera MCP fetch.
+# tools = ["nazwa_narzedzia"]
+
+# Skille z .diy/skills/. Brak pola = wszystkie.
+# skills = ["nazwa-skilla"]
+
+# Inni agenci jako podagenci (agent zleca im zadania narzędziem task).
+# subagents = ["inny-agent"]
+
+# Profil lub model inny niż domyślny.
+# profile = "openai"
+# model = "gpt-6.2-sol"
+
+# true = agent tylko czyta pliki w workspace.
+read_only = false
+
+# Narzędzia, które w czacie mają czekać na zatwierdzenie.
+# approve = ["nazwa_narzedzia"]

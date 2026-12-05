@@ -183,8 +183,9 @@ class PlainChat:
 
     def banner(self) -> None:
         s = self.session
+        agent = f" · agent {escape(s.agent_name)}" if s.agent_name != "default" else ""
         self.console.print(
-            f"[bold]{COMMAND_NAME}[/] · profil {escape(s.profile.name)} · model "
+            f"[bold]{COMMAND_NAME}[/]{agent} · profil {escape(s.profile.name)} · model "
             f"{escape(s.profile.model)} · {escape(str(s.workspace))} · rozmowa {s.thread_id}"
         )
         if self.interactive:
@@ -218,7 +219,7 @@ class PlainChat:
         elif name == "/clear":
             con.clear()
         elif name == "/agents":
-            con.print(escape(commands.agents_text()))
+            con.print(escape(commands.agents_text(s)))
         elif name == "/tools":
             con.print(escape(commands.tools_text(s)))
         elif name == "/model":

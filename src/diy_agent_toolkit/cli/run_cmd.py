@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from diy_agent_toolkit.cli._common import eprint, guarded
+from diy_agent_toolkit.cli._common import eprint, guarded, load_cli_registry, registry_notes
 from diy_agent_toolkit.core.errors import ConfigError
 
 DEFAULT_AGENT = "default"
@@ -25,11 +24,6 @@ def _parse_positionals(values: list[str]) -> tuple[str, str]:
         raise ConfigError(
             "Za dużo argumentów.",
             hint='Ujmij zadanie w cudzysłów: diy run "treść zadania".',
-        )
-    if agent != DEFAULT_AGENT:
-        raise ConfigError(
-            f"Nie znam agenta {agent!r}. W tej wersji jest tylko agent 'default'.",
-            hint="Własni agenci z plików TOML pojawią się w etapie 3.",
         )
     if task == "-":
         task = sys.stdin.read()
@@ -46,7 +40,7 @@ def run(
         typer.Argument(
             metavar="[AGENT] ZADANIE",
             help='Treść zadania; "-" czyta ją ze standardowego wejścia. '
-            "Opcjonalnie najpierw nazwa agenta (na razie tylko 'default').",
+            "Opcjonalnie najpierw nazwa agenta z .diy/agents/ (domyślnie 'default').",
             show_default=False,
         ),
     ],
@@ -71,7 +65,8 @@ def run(
     ] = False,
 ) -> int:
     from diy_agent_toolkit.core import config, mentions, providers
-    from diy_agent_toolkit.core.factory import AgentOptions, build_agent
+    from diy_agent_toolkit.core.builder import pick_profile, resolve
+    from diy_agent_toolkit.core.factory import build_agent
     from diy_agent_toolkit.core.runner import ToolCall, run_task
 
     agent_name, task = _parse_positionals(args)
@@ -81,23 +76,32 @@ def run(
 
     config.load_env_files(workspace)
     settings = config.load_settings(workspace)
-    profile = settings.profile(profile_name)
-    if model_name:
-        profile = replace(profile, model=model_name)
+    # Tryb wsadowy (cron, skrypty) nie pyta o zaufanie: obcy kod projektu jest pomijany.
+    registry = load_cli_registry(workspace, settings, ask=False)
+    resolved = resolve(registry, agent_name)
+    profile = pick_profile(settings, resolved.definition, profile_name, model_name)
 
     # @ścieżka w zadaniu dołącza treść pliku (F-07).
     expanded = mentions.expand(task, workspace)
     task = expanded.text
 
-    model = providers.build_chat_model(profile, settings.network)
-    agent = build_agent(model, AgentOptions(workspace=workspace, read_only=read_only))
+    def model_factory(p: config.Profile) -> object:
+        return providers.build_chat_model(p, settings.network)
+
+    options = resolved.options(
+        workspace, settings=settings, model_factory=model_factory, read_only=read_only
+    )
+    agent = build_agent(model_factory(profile), options)  # type: ignore[arg-type]
 
     def show_step(step: ToolCall) -> None:
         eprint(f"  → {step.preview()}")
 
+    for note in registry_notes(registry):
+        eprint(note)
     if not quiet:
         via = f" · {settings.network.describe()}" if settings.network.proxy else ""
-        eprint(f"diy · profil {profile.name} · model {profile.model} · {workspace}{via}")
+        who = f" · agent {agent_name}" if agent_name != DEFAULT_AGENT else ""
+        eprint(f"diy{who} · profil {profile.name} · model {profile.model} · {workspace}{via}")
         for note in expanded.notes():
             eprint(f"  {note}")
 

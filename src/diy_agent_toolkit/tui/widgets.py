@@ -262,7 +262,15 @@ class ApprovalScreen(ModalScreen[Decision]):
         Binding("t,y", "decide('approve')", "Tak"),
         Binding("n,escape", "decide('reject')", "Nie"),
         Binding("z,a", "decide('always')", "Zawsze"),
+        Binding("up", "scroll_diff(-1)", "W górę", show=False),
+        Binding("down", "scroll_diff(1)", "W dół", show=False),
+        Binding("pageup", "scroll_diff(-10)", "Strona w górę", show=False),
+        Binding("pagedown", "scroll_diff(10)", "Strona w dół", show=False),
     ]
+
+    # Najwyższy podgląd diffu na dużym ekranie; na małym podgląd jest niższy (patrz _fit).
+    MAX_DIFF_HEIGHT = 30
+    MIN_DIFF_HEIGHT = 3
 
     def __init__(self, request: ApprovalRequest, position: str = "") -> None:
         super().__init__()
@@ -284,10 +292,41 @@ class ApprovalScreen(ModalScreen[Decision]):
             with Horizontal(id="approval-buttons"):
                 yield Button("Tak (t)", id="approve", variant="success")
                 yield Button("Nie (n)", id="reject", variant="error")
-                yield Button(f"Zawsze dla {request.name} w tej sesji (z)", id="always")
+                yield Button("Zawsze (z)", id="always")
+            yield Static(
+                Text(
+                    f"t: tak · n lub Esc: nie · z: zawsze dla {request.name} w tej sesji · "
+                    "↑↓ PgUp PgDn: przewijanie podglądu"
+                ),
+                id="approval-keys",
+            )
 
     def on_mount(self) -> None:
         self.query_one("#approve", Button).focus()
+        self.call_after_refresh(self._fit)
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self._fit)
+
+    def _fit(self) -> None:
+        """Przyciski i podpowiedź muszą się zmieścić: wysokość podglądu dopasowujemy do
+        ekranu, a resztę diffu przewija się w środku (długi diff przy niskim terminalu)."""
+        box = self.query_one("#approval", Vertical)
+        diff = self.query_one("#approval-diff", VerticalScroll)
+        limit = int(self.size.height * 0.9)
+        used = box.styles.gutter.height
+        for child in box.children:
+            if child is diff:
+                continue
+            margin = child.styles.margin
+            used += child.outer_size.height + margin.top + margin.bottom
+        diff_margin = diff.styles.margin.top + diff.styles.margin.bottom
+        height = min(self.MAX_DIFF_HEIGHT, limit - used - diff_margin)
+        diff.styles.max_height = max(self.MIN_DIFF_HEIGHT, height)
+
+    def action_scroll_diff(self, lines: int) -> None:
+        diff = self.query_one("#approval-diff", VerticalScroll)
+        diff.scroll_relative(y=lines, animate=False)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id in ("approve", "reject", "always"):

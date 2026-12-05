@@ -1,13 +1,13 @@
 # DIY Agent Toolkit
 
-> **Status: etap 2 (interfejs terminalowy).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run "zadanie"` (zadanie bez czatu) i `diy threads` (zapisane rozmowy). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 3a (własne narzędzia).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent` i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
 ## Główne funkcje (plan 1.0)
 
 - **CLI w stylu Claude Code**: interaktywny czat w terminalu (Textual) ze strumieniowaniem odpowiedzi, podglądem kroków agenta, zatwierdzaniem ryzykownych operacji z podglądem diffu i poleceniami `/help`, `/model`, `/resume` itd.
-- **Własne narzędzia**: funkcja Pythona z dekoratorem `@tool` w katalogu `tools/`, skill (katalog z `SKILL.md`) albo zewnętrzny serwer MCP. Szkielety tworzy `diy new`, a agent-konstruktor potrafi napisać narzędzie z opisu słownego.
+- **Własne narzędzia**: funkcja Pythona z dekoratorem `@tool` w katalogu `.diy/tools/`, skill (katalog z `SKILL.md`) albo zewnętrzny serwer MCP. Szkielety tworzy `diy new`, a agent-konstruktor potrafi napisać narzędzie z opisu słownego.
 - **Własni agenci**: definicja agenta (prompt, model, narzędzia, podagenci, uprawnienia) w pliku TOML, bez pisania kodu.
 - **Automatyzacje w plikach przepływów**: przepływ w YAML (lub w Pythonie z `@flow`) łączący kroki stałe z krokami agenta, uruchamiany bez TUI, także z crona lub Harmonogramu zadań Windows, z logiem każdego przebiegu.
 - **Serwer MCP**: `diy mcp` wystawia przepływy i narzędzia jako narzędzia MCP dla Claude Desktop, VS Code, Cursora i innych klientów.
@@ -117,17 +117,84 @@ diy threads                  # lista rozmów (--all: ze wszystkich katalogów, -
 
 Gdy wejście nie jest terminalem (np. `echo "pytanie" | diy`), czat sam przechodzi w tryb liniowy, a prośby o zapis odrzuca, bo nie ma kogo zapytać. Do pracy bez człowieka służy `diy run`.
 
-### 4. Własne narzędzie
+### 4. Własne narzędzia, skille i agenci (działa od etapu 3)
+
+Pierwsze własne narzędzie w kilka minut:
 
 ```bash
-diy new tool kurs_walut     # szkielet narzędzia z przykładem i testem
-diy new skill raport        # szkielet skilla (SKILL.md)
-diy new agent analityk      # plik agenta TOML
-diy new flow raport-dzienny # szkielet pliku przepływu
-diy tools test kurs_walut   # sprawdzenie narzędzia bez modelu
+diy new tool kurs_walut       # .diy/tools/kurs_walut.py z przykładem i test_kurs_walut.py
+diy tools test kurs_walut     # uruchamia testy narzędzia, bez modelu i bez klucza API
+diy tools test kurs_walut --arg tekst="Ala ma kota"   # wywołanie z argumentami
+diy                           # agent widzi nowe narzędzie od razu
 ```
 
-Nowe narzędzie w `tools/` jest wykrywane automatycznie przy następnym uruchomieniu `diy`.
+Narzędzie to zwykła funkcja Pythona z dekoratorem `@tool`. Model wybiera je po nazwie, opisie (docstring) i opisach parametrów:
+
+```python
+from typing import Annotated
+from diy_agent_toolkit import tool
+
+
+@tool
+def kurs_walut(waluta: Annotated[str, "Kod waluty, np. EUR"]) -> float:
+    """Zwraca średni kurs waluty w złotych."""
+    ...
+
+
+@tool(risky=True)  # w czacie każde wywołanie czeka na Twoją zgodę
+def wyslij_mail(do: str, tresc: str) -> str:
+    """Wysyła e-mail."""
+    ...
+```
+
+Zwykłe `from langchain_core.tools import tool` też działa. Każdy plik `*.py` w katalogu narzędzi jest wczytywany; pomijane są pliki zaczynające się od `_` (moduły pomocnicze, które narzędzia mogą importować) i od `test_`.
+
+Gdzie leżą pliki (projekt ma pierwszeństwo przed użytkownikiem):
+
+| Rodzaj | W projekcie | Dla wszystkich projektów (`-g`) |
+| --- | --- | --- |
+| Narzędzia | `.diy/tools/*.py` | `~/.diy/tools/` |
+| Skille | `.diy/skills/<nazwa>/SKILL.md` | `~/.diy/skills/` |
+| Agenci | `.diy/agents/<nazwa>.toml` | `~/.diy/agents/` |
+| Serwery MCP | `.diy/config.toml` | `~/.diy/config.toml` |
+
+```bash
+diy new skill raport-tygodniowy   # SKILL.md z instrukcjami, które agent czyta, gdy pasują do zadania
+diy new agent analityk            # plik TOML: opis, prompt, narzędzia, skille, podagenci, model
+diy run analityk "Podsumuj pliki CSV w katalogu dane/"
+diy chat --agent analityk         # albo: diy -a analityk
+diy tools list                    # wszystko, co widzi toolkit, z ostrzeżeniami o błędach
+```
+
+Plik agenta (wszystkie pola opcjonalne):
+
+```toml
+description = "Analizuje dane sprzedażowe"
+prompt = "Odpowiadaj tabelą. Kwoty podawaj w złotych."
+tools = ["kurs_walut", "fetch__*"]   # brak pola = wszystkie narzędzia, [] = żadne
+skills = ["raport-tygodniowy"]       # brak pola = wszystkie skille
+subagents = ["badacz"]               # inni agenci, którym ten agent zleca podzadania
+profile = "ollama"                   # albo model = "..."
+read_only = true
+approve = ["kurs_walut"]             # dodatkowe narzędzia wymagające zgody w czacie
+```
+
+**Serwery MCP** (wymagają `pip install "diy-agent-toolkit[mcp]"`) podłącza się w `config.toml`; ich narzędzia mają nazwy `<serwer>__<narzędzie>`:
+
+```toml
+[mcp_servers.fetch]
+command = "uvx"
+args = ["mcp-server-fetch"]
+approve = false                     # domyślnie każde wywołanie narzędzia MCP czeka na zgodę
+
+[mcp_servers.docs]
+url = "https://example.com/mcp"     # serwer HTTP; transport = "sse" dla starszych serwerów
+headers = { Authorization = "Bearer ${DOCS_TOKEN}" }   # ${...} z .env, sekret nie trafia do TOML
+```
+
+Serwery HTTP korzystają z ustawień proxy z sekcji `[network]`. Komunikaty serwerów lokalnych trafiają do `~/.diy/logs/mcp.log`.
+
+**Bezpieczeństwo:** narzędzia i serwery MCP to kod uruchamiany z Twoimi uprawnieniami. Narzędzia i serwery MCP z katalogu `.diy/` projektu wczytują się dopiero, gdy uznasz katalog za zaufany: czat pyta o to przy pierwszym uruchomieniu, a `diy run` pomija je z ostrzeżeniem. Zaufanie nadaje `diy tools trust` (albo `diy new` w tym katalogu). Agent nie może zmieniać plików skilli.
 
 ### 5. Zadania i automatyzacje bez czatu
 
@@ -148,7 +215,7 @@ Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane), nie może cz
 Planowane w kolejnych etapach:
 
 ```bash
-diy run analityk "Podsumuj pliki CSV w katalogu dane/"   # własny agent z pliku TOML
+diy new flow raport-dzienny                              # szkielet pliku przepływu
 diy run raport-dzienny.yaml --input data=2026-12-05      # przepływ z parametrami
 diy flow validate raport-dzienny.yaml                    # sprawdzenie bez uruchamiania
 diy flow schedule raport-dzienny.yaml                    # gotowy wpis crontab lub schtasks

@@ -99,3 +99,8 @@ jobs:
           "$BIN/python" -m pip install --only-binary=:all: dist/*.whl
           "$BIN/diy" --version
           "$BIN/python" -m diy_agent_toolkit --version
+          "$BIN/diy" run --help
+          "$BIN/python" -c "import deepagents, langchain_openai; print('deepagents', deepagents.__version__)"
+          # Bez klucza API diy run ma zakończyć się czytelnym błędem konfiguracji (kod 2).
+          set +e; OPENAI_API_KEY= DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" run "test"; code=$?; set -e
+          test "$code" -eq 2

@@ -20,8 +20,15 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
-# Etap 0: brak zależności. Stos LangChain/deepagents dochodzi w etapie 1.
-dependencies = []
+# Każda zależność musi mieć gotowe wheele na Windows, macOS i Linux (N-02).
+# deepagents jest przed 1.0 i zmienia API, więc wersje przypinamy zakresem (N-05).
+dependencies = [
+    "deepagents>=0.7,<0.8",
+    "langchain-openai>=1.0,<2",
+    "python-dotenv>=1.0,<2",
+    "tomli-w>=1.0,<2",
+    "typer>=0.29,<0.30",
+]
 
 [project.optional-dependencies]
 dev = [

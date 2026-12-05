@@ -1,6 +1,6 @@
 # DIY Agent Toolkit
 
-> **Status: etap 0 (fundament).** Jest szkielet pakietu i polecenie `diy --version`. Poniższe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 1 (rdzeń agenta).** Działają `diy init` (konfiguracja i test połączenia) oraz `diy run "zadanie"` (agent z narzędziami plikowymi w bieżącym katalogu). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
@@ -28,20 +28,46 @@ pip install "diy-agent-toolkit[mcp,ollama]"
 
 Można też użyć `pipx install` lub `uv tool install`.
 
-### 2. Konfiguracja OpenAI
+### 2. Konfiguracja (działa od etapu 1)
 
 ```bash
 diy init
 ```
 
-Kreator pyta o dostawcę i klucz API, a na koniec testuje połączenie. Klucz można też podać w pliku `.env` lub w zmiennej środowiskowej:
+Kreator pyta o dostawcę (OpenAI, Ollama, LM Studio albo inny serwer zgodny z API OpenAI), model i klucz API, a na koniec testuje połączenie. Bez pytań:
+
+```bash
+diy init -y --provider openai --api-key sk-...        # klucz trafi do ~/.diy/.env
+diy init -y --provider ollama --model qwen3           # Ollama na http://localhost:11434/v1
+diy init -y --provider lmstudio --model nazwa-modelu  # LM Studio na http://localhost:1234/v1
+diy init -y --provider compatible --profile vllm --base-url http://serwer:8000/v1 --model m
+```
+
+Profile są w `~/.diy/config.toml` (katalog można zmienić zmienną `DIY_HOME`), a projekt może je nadpisać w `<projekt>/.diy/config.toml`:
+
+```toml
+default_profile = "openai"
+
+[profiles.openai]
+provider = "openai"
+model = "gpt-6.2-sol"
+api_key_env = "OPENAI_API_KEY"
+
+[profiles.ollama]
+provider = "openai-compatible"
+base_url = "http://localhost:11434/v1"
+model = "qwen3"
+# opcjonalnie: temperature, timeout (s), max_retries
+```
+
+Klucze nie są zapisywane w `config.toml`. Profil wskazuje tylko nazwę zmiennej (`api_key_env`), a jej wartość pochodzi ze zmiennej środowiskowej albo z pliku `.env` w katalogu projektu lub w `~/.diy/` (zmienne ustawione w systemie mają pierwszeństwo):
 
 ```bash
 # .env w katalogu projektu
 OPENAI_API_KEY=sk-...
 ```
 
-Dla serwera zgodnego z API OpenAI (np. LM Studio lub Ollama) w profilu w `~/.diy/config.toml` ustawia się adres serwera i nazwę modelu. `diy doctor` sprawdza Pythona, zależności, klucze i połączenie z modelem.
+Profile `openai`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
 
 ### 3. Czat z agentem
 
@@ -66,8 +92,24 @@ Nowe narzędzie w `tools/` jest wykrywane automatycznie przy następnym uruchomi
 
 ### 5. Zadania i automatyzacje bez czatu
 
+Działa od etapu 1:
+
 ```bash
-diy run analityk "Podsumuj pliki CSV w katalogu dane/"   # jedno zadanie dla agenta
+diy run "Podsumuj pliki .md w tym katalogu i zapisz wynik w podsumowanie.md"
+diy run -p ollama "Wypisz pliki"            # inny profil
+diy run -m gpt-6-luna "..."                 # inny model z tego samego profilu
+diy run --json "..."                        # wynik, wywołania narzędzi i zużycie tokenów jako JSON
+diy run --read-only "..."                   # agent tylko czyta pliki
+diy run -C ścieżka/do/projektu "..."        # inny katalog roboczy
+echo "zadanie" | diy run -                  # zadanie ze standardowego wejścia
+```
+
+Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane), nie może czytać ani zmieniać plików `.env` i nie uruchamia komend powłoki. Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
+
+Planowane w kolejnych etapach:
+
+```bash
+diy run analityk "Podsumuj pliki CSV w katalogu dane/"   # własny agent z pliku TOML
 diy run raport-dzienny.yaml --input data=2026-12-05      # przepływ z parametrami
 diy flow validate raport-dzienny.yaml                    # sprawdzenie bez uruchamiania
 diy flow schedule raport-dzienny.yaml                    # gotowy wpis crontab lub schtasks
@@ -96,7 +138,7 @@ py -3.13 -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest --cov          # testy
+pytest --cov          # testy (bez sieci i bez klucza API: atrapa modelu)
 ruff check .          # lint
 ruff format .         # formatowanie
 mypy                  # typy

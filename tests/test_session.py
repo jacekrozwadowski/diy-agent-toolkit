@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -146,8 +147,21 @@ def test_pending_approval_survives_restart(store: ThreadStore, workspace: Path) 
     assert (workspace / "p.txt").exists()
 
 
-def test_cancel_stops_stream(store: ThreadStore, workspace: Path) -> None:
-    session = make_session(store, workspace, fake_model("raz dwa trzy cztery pięć"))
+class SlowModel(FakeToolModel):
+    """Model, który wysyła tokeny powoli, jak prawdziwy dostawca przy długiej odpowiedzi."""
+
+    def _stream(self, *args: Any, **kwargs: Any) -> Iterator[Any]:
+        for chunk in super()._stream(*args, **kwargs):
+            time.sleep(0.05)
+            yield chunk
+
+
+def test_cancel_stops_model_at_once_and_thread_continues(
+    store: ThreadStore, workspace: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    long_answer = " ".join(["słowo"] * 200)  # ok. 10 s przy 0,05 s na token
+    model = SlowModel(messages=iter([long_answer, "Krótko."]))
+    session = make_session(store, workspace, model)
     seen: list[str] = []
 
     def on_event(event: Event) -> None:
@@ -155,9 +169,18 @@ def test_cancel_stops_stream(store: ThreadStore, workspace: Path) -> None:
             seen.append(event.text)
             session.cancel()
 
+    start = time.monotonic()
     result = session.send("mów", on_event)
     assert result.cancelled
+    # Przerwanie nie czeka na koniec odpowiedzi modelu.
+    assert time.monotonic() - start < 3
     assert len(seen) == 1
+    assert "DiyCancelHandler" not in caplog.text
+
+    events: list[Event] = []
+    result = session.send("a teraz krótko", events.append)
+    assert result.done and not result.cancelled
+    assert AssistantMessage("Krótko.") in events
 
 
 def test_todos_and_tools_list(store: ThreadStore, workspace: Path) -> None:

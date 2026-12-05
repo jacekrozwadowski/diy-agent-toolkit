@@ -15,6 +15,7 @@ przez callback. Sesja sama nic nie wypisuje.
 from __future__ import annotations
 
 import difflib
+import logging
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -71,13 +72,28 @@ class TodosUpdated:
 
 
 @dataclass(frozen=True)
+class FilesAttached:
+    """Wynik rozwinięcia ``@ścieżka`` w wiadomości (F-07): co dołączono, co pominięto."""
+
+    notes: list[str]
+
+
+@dataclass(frozen=True)
 class UsageUpdated:
     """Łączne zużycie tokenów w sesji (F-08)."""
 
     usage: dict[str, int]
 
 
-Event = TextDelta | AssistantMessage | ToolStarted | ToolFinished | TodosUpdated | UsageUpdated
+Event = (
+    TextDelta
+    | AssistantMessage
+    | ToolStarted
+    | ToolFinished
+    | TodosUpdated
+    | UsageUpdated
+    | FilesAttached
+)
 EventCallback = Callable[[Event], None]
 
 
@@ -179,6 +195,45 @@ def preview_diff(workspace: Path, name: str, args: dict[str, Any]) -> str:
     if name == "delete" and current is not None:
         return _unified(current, "", virtual)
     return ""
+
+
+# --- przerywanie ----------------------------------------------------------------------
+
+
+class Cancelled(Exception):
+    """Użytkownik przerwał odpowiedź (Esc / Ctrl+C)."""
+
+
+def _cancel_handler(flag: threading.Event) -> Any:
+    """Callback LangChain, który przerywa strumień modelu przy następnym tokenie.
+
+    Samo przerwanie pętli po stronie interfejsu nie wystarcza: LangGraph przy zamykaniu
+    strumienia czeka, aż węzeł modelu skończy, czyli aż przyjdzie cała odpowiedź.
+    Wyjątek z ``on_llm_new_token`` (``raise_error``) zatrzymuje wywołanie modelu od razu.
+    """
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class DiyCancelHandler(BaseCallbackHandler):
+        raise_error = True
+
+        def on_llm_new_token(self, *args: Any, **kwargs: Any) -> None:
+            if flag.is_set():
+                raise Cancelled("Przerwano odpowiedź.")
+
+    _quiet_cancel_warnings()
+    return DiyCancelHandler()
+
+
+def _drop_cancel_record(record: logging.LogRecord) -> bool:
+    args = record.args if isinstance(record.args, tuple) else ()
+    return not (args and args[0] == "DiyCancelHandler")
+
+
+def _quiet_cancel_warnings() -> None:
+    """LangChain loguje każdy wyjątek z callbacku; przerwanie przez użytkownika to nie błąd."""
+    log = logging.getLogger("langchain_core.callbacks.manager")
+    if _drop_cancel_record not in log.filters:
+        log.addFilter(_drop_cancel_record)
 
 
 # --- sesja ---------------------------------------------------------------------------
@@ -304,7 +359,13 @@ class ChatSession:
         self._cancel.set()
 
     def send(self, text: str, on_event: EventCallback) -> TurnResult:
-        """Wysyła wiadomość użytkownika."""
+        """Wysyła wiadomość użytkownika; ``@ścieżka`` dołącza treść pliku (F-07)."""
+        from diy_agent_toolkit.core.mentions import expand
+
+        expanded = expand(text, self.workspace)
+        notes = expanded.notes()
+        if notes:
+            on_event(FilesAttached(notes))
         self.store.touch(
             self.thread_id,
             self.workspace,
@@ -312,7 +373,7 @@ class ChatSession:
             profile=self.profile.name,
             model=self.profile.model,
         )
-        return self._run({"messages": [{"role": "user", "content": text}]}, on_event)
+        return self._run({"messages": [{"role": "user", "content": expanded.text}]}, on_event)
 
     def resume(self, decisions: dict[str, list[Decision]], on_event: EventCallback) -> TurnResult:
         """Wznawia agenta po decyzjach użytkownika.
@@ -395,10 +456,11 @@ class ChatSession:
             return TurnResult(pending=pending)
 
     def _chunks(self, payload: Any) -> Iterator[Any]:
+        config = {**self._config, "callbacks": [_cancel_handler(self._cancel)]}
         return iter(
             self._agent.stream(
                 payload,
-                config=self._config,
+                config=config,
                 stream_mode=["messages", "updates"],
                 subgraphs=True,
             )
@@ -414,7 +476,7 @@ class ChatSession:
         streamed = ""
         stream = self._chunks(payload)
         try:
-            for item in stream:
+            for item in self._guarded(stream):
                 if self._cancel.is_set():
                     return True
                 if not isinstance(item, tuple) or len(item) != 3:
@@ -483,11 +545,24 @@ class ChatSession:
                                     error=getattr(message, "status", "") == "error",
                                 )
                             )
+        except KeyboardInterrupt:
+            # Ctrl+C w trybie liniowym: zatrzymaj model, zanim zamkniemy strumień.
+            self._cancel.set()
+            raise
         finally:
             close = getattr(stream, "close", None)
             if close is not None:
                 close()
         return self._cancel.is_set()
+
+    def _guarded(self, stream: Iterator[Any]) -> Iterator[Any]:
+        """Kończy strumień bez błędu, gdy model przerwano przez ``cancel()``."""
+        try:
+            yield from stream
+        except Exception:
+            if self._cancel.is_set():
+                return
+            raise
 
     def _count_usage(self, message: Any, on_event: EventCallback) -> None:
         usage = getattr(message, "usage_metadata", None)

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable, Coroutine, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Markdown, Static
+from textual.widgets import Markdown, OptionList, Static
 
 from conftest import FakeToolModel, fake_model, tool_call
 from diy_agent_toolkit.core.config import Profile, Settings
@@ -228,32 +229,32 @@ def test_resume_pending_approval_on_start(store: ThreadStore, workspace: Path) -
 
 
 def test_escape_cancels_running_answer(store: ThreadStore, workspace: Path) -> None:
-    started = asyncio.Event()
-
     class SlowModel(FakeToolModel):
         def _stream(self, *args: Any, **kwargs: Any) -> Any:
             for chunk in super()._stream(*args, **kwargs):
-                import time
-
                 time.sleep(0.05)
                 yield chunk
 
-    model = SlowModel(messages=iter([" ".join(["słowo"] * 100)]))
+    # 400 tokenów to ok. 20 s: test sprawdza, że Esc nie czeka na koniec odpowiedzi.
+    model = SlowModel(messages=iter([" ".join(["słowo"] * 400)]))
     app = ChatApp(factory(store, workspace, model))
 
     async def scenario(pilot: Pilot[None]) -> None:
         chat_input = app.query_one(ChatInput)
         chat_input.text = "mów długo"
         await pilot.press("end", "enter")
-        for _ in range(100):
+        for _ in range(250):
             await pilot.pause(0.02)
             if app.query(Markdown):
-                started.set()
                 break
-        assert started.is_set() and app.busy
+        assert app.busy and app.query(Markdown)
         await pilot.press("escape")
-        await settle(app, pilot)
+        start = time.monotonic()
+        while app.busy and time.monotonic() - start < 10:
+            await pilot.pause(0.05)
         assert not app.busy
+        assert time.monotonic() - start < 5
+        await pilot.pause(0.1)
         assert any("Przerwano" in t for t in texts(app, Note))
 
     run_app(app, scenario)
@@ -300,3 +301,44 @@ def test_format_usage() -> None:
     assert format_usage({}) == ""
     text = format_usage({"input_tokens": 1200, "output_tokens": 30, "total_tokens": 1230})
     assert text == "tokeny: 1 230 (wej. 1 200 / wyj. 30)"
+
+
+def test_mention_autocomplete_and_attach(store: ThreadStore, workspace: Path) -> None:
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "plan.md").write_text("PLAN-TREŚĆ\n", encoding="utf-8")
+    (workspace / ".env").write_text("SEKRET\n", encoding="utf-8")
+    model = fake_model("Przeczytałem.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        chat_input = app.query_one(ChatInput)
+        popup = app.query_one("#mentions", OptionList)
+        chat_input.focus()
+        await pilot.press("p", "o", "k", "a", "ż", "space", "@", "d", "o")
+        await pilot.pause(0.1)
+        assert popup.display and popup.get_option_at_index(0).id == "docs/"
+        await pilot.press("tab")  # katalog: wstawia i podpowiada dalej
+        await pilot.pause(0.1)
+        assert chat_input.text == "pokaż @docs/"
+        assert popup.get_option_at_index(0).id == "docs/plan.md"
+        await pilot.press("enter")  # Enter przy otwartej liście wybiera, nie wysyła
+        await pilot.pause(0.1)
+        assert chat_input.text == "pokaż @docs/plan.md "
+        assert not popup.display
+        await pilot.press("@", ".", "e")
+        await pilot.pause(0.1)
+        assert not popup.display  # .env nie jest podpowiadany
+        await pilot.press("escape", "backspace", "backspace", "backspace")
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert texts(app, UserMessage) == ["> pokaż @docs/plan.md"]
+        assert any("Dołączono /docs/plan.md" in t for t in texts(app, Note))
+        sent = str(model.prompts[0][-1].content)
+        assert "PLAN-TREŚĆ" in sent and "SEKRET" not in sent
+
+        # Po wznowieniu rozmowy widać wiadomość bez dołączonej treści.
+        assert app.session is not None
+        await type_and_send(app, pilot, f"/resume {app.session.thread_id}")
+        assert texts(app, UserMessage) == ["> pokaż @docs/plan.md"]
+
+    run_app(app, scenario)

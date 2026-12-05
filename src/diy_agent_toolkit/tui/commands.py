@@ -55,7 +55,13 @@ def known(name: str) -> bool:
 def help_text(keys: str) -> str:
     width = max(len(k) for k in COMMANDS)
     lines = [f"{k.ljust(width)}  {v}" for k, v in COMMANDS.items()]
-    lines += ["", keys, "Wiadomość zaczynająca się od // wysyła tekst z jednym /."]
+    lines += [
+        "",
+        keys,
+        "@ścieżka dołącza plik do wiadomości (@katalog/ dołącza listę plików), "
+        '@"ścieżka ze spacją" w cudzysłowie.',
+        "Wiadomość zaczynająca się od // wysyła tekst z jednym /.",
+    ]
     return "\n".join(lines)
 
 

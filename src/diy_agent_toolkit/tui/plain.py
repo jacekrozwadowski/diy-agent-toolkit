@@ -15,12 +15,14 @@ from rich.markup import escape
 from rich.syntax import Syntax
 
 from diy_agent_toolkit import COMMAND_NAME
+from diy_agent_toolkit.core.mentions import strip_attachments
 from diy_agent_toolkit.core.session import (
     ApprovalRequest,
     AssistantMessage,
     ChatSession,
     Decision,
     Event,
+    FilesAttached,
     TextDelta,
     TodosUpdated,
     ToolFinished,
@@ -128,7 +130,9 @@ class PlainChat:
         if self._streaming:
             con.out("")
             self._streaming = False
-        if isinstance(event, ToolStarted):
+        if isinstance(event, FilesAttached):
+            con.print(f"[dim]{escape(chr(10).join(event.notes))}[/]")
+        elif isinstance(event, ToolStarted):
             con.print(f"[cyan]●[/] {escape(event.call.preview())}")
         elif isinstance(event, ToolFinished):
             style = "red" if event.error else "dim"
@@ -195,7 +199,8 @@ class PlainChat:
         self.console.print(f"[dim]Wznowiono rozmowę ({len(messages)} wiadomości). Ostatnie:[/]")
         for message in messages[-6:]:
             if isinstance(message, HumanMessage):
-                self.console.print(f"[bold]>[/] {escape(str(message.text))}")
+                text = strip_attachments(str(message.text))
+                self.console.print(f"[bold]>[/] {escape(text)}")
             elif isinstance(message, AIMessage) and message.text.strip():
                 self.console.print(escape(str(message.text)))
         pending = self.session.pending_approvals()

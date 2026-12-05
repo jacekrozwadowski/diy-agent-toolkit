@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -18,10 +19,14 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Markdown, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
+from diy_agent_toolkit.core.mentions import format_mention
 from diy_agent_toolkit.core.session import ApprovalRequest, Decision
 from diy_agent_toolkit.core.threads import ThreadInfo
 
 HISTORY_LIMIT = 500
+
+# Fragment ``@ścieżka`` tuż przed kursorem (podpowiedzi plików, F-07).
+_MENTION_AT_CURSOR = re.compile(r"""(?:^|(?<=[\s(\[{,;"'`]))@"?(?P<prefix>[^\s"'`]*)$""")
 
 
 class InputHistory:
@@ -76,12 +81,58 @@ class InputHistory:
 
 
 class ChatInput(TextArea):
-    """Wieloliniowe pole wiadomości: Enter wysyła, Shift+Enter / Ctrl+J / ``\\`` dodaje linię."""
+    """Wieloliniowe pole wiadomości: Enter wysyła, Shift+Enter / Ctrl+J / ``\\`` dodaje linię.
+
+    Po wpisaniu ``@`` pokazuje podpowiedzi plików w ``popup`` (ustawia je aplikacja):
+    ↑/↓ wybór, Tab lub Enter wstawia, Esc zamyka.
+    """
 
     class Submitted(Message):
         def __init__(self, text: str) -> None:
             super().__init__()
             self.text = text
+
+    class MentionQuery(Message):
+        """Zmienił się fragment ``@…`` przy kursorze (``None``: brak fragmentu)."""
+
+        def __init__(self, prefix: str | None) -> None:
+            super().__init__()
+            self.prefix = prefix
+
+    popup: OptionList | None = None
+
+    def mention_prefix(self) -> str | None:
+        row, col = self.cursor_location
+        match = _MENTION_AT_CURSOR.search(self.document.get_line(row)[:col])
+        return match.group("prefix") if match else None
+
+    def _popup_open(self) -> bool:
+        popup = self.popup
+        return popup is not None and bool(popup.display) and popup.option_count > 0
+
+    def close_popup(self) -> None:
+        if self.popup is not None:
+            self.popup.display = False
+
+    def accept_mention(self, path: str) -> None:
+        row, col = self.cursor_location
+        line = self.document.get_line(row)[:col]
+        match = _MENTION_AT_CURSOR.search(line)
+        if match is None:
+            return
+        # Katalog: bez spacji, żeby od razu pisać dalej i zawęzić podpowiedzi.
+        suffix = "" if path.endswith("/") else " "
+        text = format_mention(path) + suffix
+        self.replace(text, (row, match.start()), (row, col))
+        if not path.endswith("/"):
+            self.close_popup()
+
+    def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        self.post_message(self.MentionQuery(self.mention_prefix()))
+
+    def on_text_area_selection_changed(self, event: TextArea.SelectionChanged) -> None:
+        if self.mention_prefix() is None:
+            self.close_popup()
 
     def __init__(self, history: InputHistory, **kwargs: Any) -> None:
         super().__init__(
@@ -96,6 +147,23 @@ class ChatInput(TextArea):
 
     async def _on_key(self, event: events.Key) -> None:
         key = event.key
+        if self._popup_open() and key in ("up", "down", "tab", "enter", "escape"):
+            event.stop()
+            event.prevent_default()
+            popup = self.popup
+            assert popup is not None
+            if key == "up":
+                popup.action_cursor_up()
+            elif key == "down":
+                popup.action_cursor_down()
+            elif key == "escape":
+                self.close_popup()
+            else:
+                index = popup.highlighted if popup.highlighted is not None else 0
+                option_id = popup.get_option_at_index(index).id
+                if option_id:
+                    self.accept_mention(option_id)
+            return
         if key == "enter":
             event.stop()
             event.prevent_default()
@@ -108,7 +176,7 @@ class ChatInput(TextArea):
             text = self.text
             if text.strip():
                 self.input_history.add(text)
-                self.post_message(self.Submitted(text))
+                self.post_message(self.Submitted(text.rstrip()))
                 self.clear()
             return
         if key in ("shift+enter", "ctrl+j", "alt+enter"):

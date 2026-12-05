@@ -102,6 +102,7 @@ Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko t
 - Odpowiedź pojawia się na żywo, z Markdownem i kolorowaniem kodu. Kroki agenta (wywołania narzędzi i skrócone wyniki) widać w rozmowie, a lista zadań agenta w panelu po prawej.
 - Przy zapisie lub zmianie pliku pojawia się okno z diffem: **t** (tak), **n** (nie), **z** (zawsze dla tego narzędzia do końca sesji).
 - **Enter** wysyła, **Shift+Enter**, **Ctrl+J** albo `\` na końcu linii dodaje nową linię, **↑/↓** przewija historię wpisów, **Esc** lub **Ctrl+C** przerywa odpowiedź, **Ctrl+D** kończy.
+- `@ścieżka` dołącza plik do wiadomości, np. `Popraw literówki w @docs/plan.md`. Po wpisaniu `@` pojawiają się podpowiedzi plików (↑/↓, Tab lub Enter wstawia). `@katalog/` dołącza listę plików, a ścieżkę ze spacją ujmij w cudzysłów: `@"moje notatki.md"`. Dołączane są tylko pliki tekstowe z katalogu roboczego (do 100 KB na plik, 300 KB razem), nigdy `.env`. Działa też w `--plain` i w `diy run`.
 - Polecenia: `/help`, `/model [profil lub model]`, `/tools`, `/agents`, `/new`, `/resume [nr lub id]`, `/clear`, `/exit`.
 - Rozmowy zapisują się w `~/.diy/threads.sqlite`, osobno dla każdego katalogu.
 

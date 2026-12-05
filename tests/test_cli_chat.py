@@ -194,3 +194,20 @@ def test_threads_all(
     assert main(["threads", "--all"]) == 0
     out = plain(capsys.readouterr().out)
     assert "tutaj" in out and "tam" in out and str(other) in out
+
+
+def test_plain_chat_attaches_mentioned_file(
+    workspace: Path,
+    use_fake: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (workspace / "dane.csv").write_text("a;b\n1;2\n", encoding="utf-8")
+    use_fake.model = fake_model("Dwie kolumny.")
+    feed(monkeypatch, "Opisz @dane.csv i @.env\n")
+    assert main(["chat"]) == 0
+    out = plain(capsys.readouterr().out)
+    assert "Dołączono /dane.csv" in out
+    assert "Pominięto @.env" in out
+    sent = str(use_fake.model.prompts[0][-1].content)
+    assert '<file path="/dane.csv">\na;b\n1;2\n</file>' in sent

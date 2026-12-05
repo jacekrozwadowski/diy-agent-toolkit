@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
@@ -12,9 +13,11 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
-from textual.widgets import Static
+from textual.widgets import OptionList, Static
+from textual.widgets.option_list import Option
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
+from diy_agent_toolkit.core.mentions import complete, strip_attachments, workspace_files
 from diy_agent_toolkit.core.runner import ToolCall
 from diy_agent_toolkit.core.session import (
     ApprovalRequest,
@@ -22,6 +25,7 @@ from diy_agent_toolkit.core.session import (
     ChatSession,
     Decision,
     Event,
+    FilesAttached,
     TextDelta,
     TodosUpdated,
     ToolFinished,
@@ -46,6 +50,7 @@ SessionFactory = Callable[[], ChatSession]
 ErrorFormatter = Callable[[BaseException, ChatSession | None], str]
 
 FLUSH_INTERVAL = 0.05
+FILES_CACHE_SECONDS = 10.0
 
 
 def default_error(exc: BaseException, session: ChatSession | None) -> str:
@@ -94,6 +99,10 @@ class ChatApp(App[None]):
     #prompt { width: 2; color: $primary; }
     ChatInput { height: auto; max-height: 10; border: none; padding: 0; background: transparent; }
     #status { height: 1; padding: 0 1; color: $text-muted; }
+    #mentions {
+        display: none; height: auto; max-height: 12; margin: 0 1;
+        border: round $accent; background: $surface;
+    }
     ApprovalScreen, ResumeScreen { align: center middle; }
     #approval, #resume {
         width: 90%; max-width: 120; height: auto; max-height: 90%;
@@ -108,7 +117,7 @@ class ChatApp(App[None]):
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "interrupt", "Przerwij", show=False),
+        Binding("escape", "interrupt(False)", "Przerwij", show=False),
         Binding("ctrl+c", "interrupt", "Przerwij", show=False, priority=True),
         Binding("ctrl+d", "quit", "Wyjdź", show=False, priority=True),
     ]
@@ -133,6 +142,8 @@ class ChatApp(App[None]):
         self._stream_text = ""
         self._steps: dict[str, StepLine] = {}
         self._queue: list[str] = []
+        self._files: list[str] = []
+        self._files_at = -FILES_CACHE_SECONDS
 
     # --- układ ---
 
@@ -143,6 +154,7 @@ class ChatApp(App[None]):
             with Vertical(id="side"):
                 yield Static("Zadania", id="side-title")
                 yield Static("", id="todos")
+        yield OptionList(id="mentions")
         with Horizontal(id="input-box"):
             yield Static(">", id="prompt")
             yield ChatInput(self.history, id="input")
@@ -156,7 +168,10 @@ class ChatApp(App[None]):
         if self._banner:
             welcome += "\n" + self._banner
         self._add(Note(welcome, "welcome"))
-        self.query_one(ChatInput).focus()
+        chat_input = self.query_one(ChatInput)
+        chat_input.popup = self.query_one("#mentions", OptionList)
+        chat_input.popup.can_focus = False
+        chat_input.focus()
         self.set_interval(FLUSH_INTERVAL, self._flush_stream)
         self._load_session()
 
@@ -242,7 +257,7 @@ class ChatApp(App[None]):
         self.note(f"Wznowiono rozmowę {self.session.thread_id} ({len(messages)} wiadomości).")
         for message in messages:
             if isinstance(message, HumanMessage):
-                self._add(UserMessage(str(message.text)))
+                self._add(UserMessage(strip_attachments(str(message.text))))
             elif isinstance(message, AIMessage):
                 if message.text.strip():
                     self._add(AssistantText(message.text))
@@ -268,6 +283,36 @@ class ChatApp(App[None]):
 
     def on_chat_input_submitted(self, message: ChatInput.Submitted) -> None:
         self._submit(message.text)
+
+    # --- podpowiedzi @ścieżka (F-07) ---
+
+    def _workspace_files(self) -> list[str]:
+        assert self.session is not None
+        now = time.monotonic()
+        if now - self._files_at > FILES_CACHE_SECONDS:
+            self._files = workspace_files(self.session.workspace)
+            self._files_at = now
+        return self._files
+
+    def on_chat_input_mention_query(self, message: ChatInput.MentionQuery) -> None:
+        popup = self.query_one("#mentions", OptionList)
+        if message.prefix is None or self.session is None:
+            popup.display = False
+            return
+        matches = complete(message.prefix, self._workspace_files())
+        popup.clear_options()
+        if not matches:
+            popup.display = False
+            return
+        popup.add_options([Option(Text(path), id=path) for path in matches])
+        popup.highlighted = 0
+        popup.display = True
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        if event.option_list.id == "mentions" and event.option.id:
+            chat_input = self.query_one(ChatInput)
+            chat_input.accept_mention(event.option.id)
+            chat_input.focus()
 
     def _submit(self, text: str) -> None:
         command = commands.parse(text)
@@ -363,10 +408,13 @@ class ChatApp(App[None]):
         self._update_status()
         self._render_history()
 
-    def action_interrupt(self) -> None:
+    def action_interrupt(self, clear_input: bool = True) -> None:
+        """Esc i Ctrl+C przerywają odpowiedź; gdy agent stoi, Ctrl+C czyści pole wpisu."""
         if self.busy and self.session is not None:
             self.session.cancel()
             self.note("Przerywam…")
+            return
+        if not clear_input:
             return
         chat_input = self.query_one(ChatInput)
         if chat_input.text:
@@ -414,6 +462,8 @@ class ChatApp(App[None]):
                 done.finish(result or "ok", event.error)
         elif isinstance(event, TodosUpdated):
             self._show_todos(event.todos)
+        elif isinstance(event, FilesAttached):
+            self.note("\n".join(event.notes))
         elif isinstance(event, UsageUpdated):
             self._update_status_usage(event.usage)
 

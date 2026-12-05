@@ -63,7 +63,7 @@ def test_describe_other_error() -> None:
 def test_check_connection(monkeypatch: pytest.MonkeyPatch) -> None:
     from conftest import fake_model
 
-    monkeypatch.setattr(providers, "build_chat_model", lambda p: fake_model("OK"))
+    monkeypatch.setattr(providers, "build_chat_model", lambda p, n=None: fake_model("OK"))
     assert providers.check_connection(OLLAMA) == "OK"
 
 
@@ -86,6 +86,6 @@ def test_check_connection_other_error(monkeypatch: pytest.MonkeyPatch) -> None:
         def invoke(self, _: str) -> None:
             raise ValueError("inny błąd")
 
-    monkeypatch.setattr(providers, "build_chat_model", lambda p: Broken())
+    monkeypatch.setattr(providers, "build_chat_model", lambda p, n=None: Broken())
     with pytest.raises(ValueError, match="inny błąd"):
         providers.check_connection(OLLAMA)

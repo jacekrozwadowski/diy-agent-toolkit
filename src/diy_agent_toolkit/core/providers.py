@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from diy_agent_toolkit.core.config import Profile, validate_profile
 from diy_agent_toolkit.core.errors import ConfigError, ProviderError
+from diy_agent_toolkit.core.network import NetworkSettings, build_http_clients
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -18,8 +19,11 @@ if TYPE_CHECKING:
 _PLACEHOLDER_KEY = "not-needed"
 
 
-def build_chat_model(profile: Profile) -> BaseChatModel:
-    """Tworzy model czatu dla profilu. Nie łączy się jeszcze z serwerem."""
+def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -> BaseChatModel:
+    """Tworzy model czatu dla profilu. Nie łączy się jeszcze z serwerem.
+
+    ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34).
+    """
     validate_profile(profile)
     from langchain_openai import ChatOpenAI
 
@@ -41,10 +45,15 @@ def build_chat_model(profile: Profile) -> BaseChatModel:
         kwargs["base_url"] = profile.base_url
     if profile.temperature is not None:
         kwargs["temperature"] = profile.temperature
+    clients = build_http_clients(network, profile.timeout) if network else None
+    if clients is not None:
+        kwargs["http_client"], kwargs["http_async_client"] = clients
     return ChatOpenAI(**kwargs)  # type: ignore[arg-type]
 
 
-def describe_provider_error(exc: BaseException, profile: Profile) -> ProviderError | None:
+def describe_provider_error(
+    exc: BaseException, profile: Profile, network: NetworkSettings | None = None
+) -> ProviderError | None:
     """Zamienia błąd klienta OpenAI na czytelny komunikat. ``None``, gdy błąd jest inny."""
     try:
         import openai
@@ -68,22 +77,62 @@ def describe_provider_error(exc: BaseException, profile: Profile) -> ProviderErr
             hint="Odczekaj chwilę albo sprawdź limity i saldo konta.",
         )
     if isinstance(exc, openai.APIConnectionError):
-        return ProviderError(
-            f"Nie udało się połączyć z {where}.",
-            hint="Sprawdź połączenie z siecią albo czy serwer lokalny (Ollama, LM Studio) działa.",
-        )
+        return _connection_error(exc, where, network)
     if isinstance(exc, openai.APIStatusError):
         return ProviderError(f"Serwer {where} zwrócił błąd {exc.status_code}: {exc.message}")
     return None
 
 
-def check_connection(profile: Profile) -> str:
+def _root_cause(exc: BaseException) -> BaseException:
+    while exc.__cause__ is not None or exc.__context__ is not None:
+        nxt = exc.__cause__ or exc.__context__
+        assert nxt is not None
+        exc = nxt
+    return exc
+
+
+def _connection_error(
+    exc: BaseException, where: str, network: NetworkSettings | None
+) -> ProviderError:
+    import ssl
+
+    import httpx
+
+    root = _root_cause(exc)
+    via = f" ({network.describe()})" if network and network.proxy else ""
+    text = str(root)
+    if isinstance(root, httpx.ProxyError) or "407" in text:
+        return ProviderError(
+            f"Proxy odrzuciło połączenie z {where}{via}: {text}",
+            hint=(
+                "Sprawdź adres proxy oraz login i hasło w ~/.diy/.env "
+                "(DIY_PROXY_USER, DIY_PROXY_PASSWORD) albo uruchom `diy init`."
+            ),
+        )
+    if isinstance(root, ssl.SSLError) or "CERTIFICATE_VERIFY_FAILED" in text:
+        return ProviderError(
+            f"Nie udało się zweryfikować certyfikatu {where}{via}.",
+            hint=(
+                "Za proxy firmowym ustaw w sekcji [network] system_certs = true "
+                "(certyfikaty z systemu) albo ca_bundle = ścieżka do pliku PEM z CA firmy."
+            ),
+        )
+    return ProviderError(
+        f"Nie udało się połączyć z {where}{via}.",
+        hint=(
+            "Sprawdź połączenie z siecią, ustawienia proxy (sekcja [network] lub HTTPS_PROXY) "
+            "albo czy serwer lokalny (Ollama, LM Studio) działa."
+        ),
+    )
+
+
+def check_connection(profile: Profile, network: NetworkSettings | None = None) -> str:
     """Wysyła krótkie zapytanie testowe. Zwraca odpowiedź modelu albo zgłasza ProviderError."""
-    model = build_chat_model(profile)
+    model = build_chat_model(profile, network)
     try:
         reply = model.invoke("Odpowiedz jednym słowem: OK")
     except Exception as exc:
-        friendly = describe_provider_error(exc, profile)
+        friendly = describe_provider_error(exc, profile, network)
         if friendly is not None:
             raise friendly from exc
         raise

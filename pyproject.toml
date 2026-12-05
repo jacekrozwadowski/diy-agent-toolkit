@@ -27,6 +27,8 @@ dependencies = [
     "langchain-openai>=1.0,<2",
     "python-dotenv>=1.0,<2",
     "tomli-w>=1.0,<2",
+    # Certyfikaty z systemowego magazynu (CA firmy za proxy), czysty Python.
+    "truststore>=0.10,<1",
     "typer>=0.29,<0.30",
 ]
 

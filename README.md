@@ -69,6 +69,27 @@ OPENAI_API_KEY=sk-...
 
 Profile `openai`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
 
+### Praca za proxy firmowym
+
+`diy init` pyta, czy łączysz się przez proxy, albo przyjmuje opcje:
+
+```bash
+diy init --proxy http://proxy.firma.pl:8080 --no-proxy ".firma.pl,intranet" \
+         --proxy-user jan --system-certs
+```
+
+Ustawienia trafiają do sekcji `[network]` w `~/.diy/config.toml`:
+
+```toml
+[network]
+proxy = "http://proxy.firma.pl:8080"
+no_proxy = ".firma.pl,intranet"     # localhost i 127.0.0.1 są zawsze bez proxy
+system_certs = true                 # CA firmy z magazynu systemu (Windows, macOS, Linux)
+# ca_bundle = "C:/certs/firma.pem"  # albo plik PEM z certyfikatem CA
+```
+
+Login i hasło do proxy są tylko w `~/.diy/.env` (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`), nigdy w `config.toml`, i nie pojawiają się w komunikatach. Bez sekcji `[network]` działają standardowe zmienne `HTTPS_PROXY`, `HTTP_PROXY` i `NO_PROXY` (także z pliku `.env`). Obsługiwane jest logowanie Basic; proxy wymagające NTLM lub Kerberosa bez hasła nie są obsługiwane.
+
 ### 3. Czat z agentem
 
 ```bash

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.core.network import NetworkSettings, network_from_dict
 
 CONFIG_FILE = "config.toml"
 ENV_FILE = ".env"
@@ -91,6 +92,7 @@ class Settings:
 
     default_profile: str = "openai"
     profiles: Mapping[str, Profile] = field(default_factory=dict)
+    network: NetworkSettings = field(default_factory=NetworkSettings)
     sources: tuple[Path, ...] = ()
 
     def profile(self, name: str | None = None) -> Profile:
@@ -171,6 +173,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
     """Wczytuje konfigurację użytkownika i projektu (bez plików .env)."""
     profiles: dict[str, Profile] = builtin_profiles()
     default_profile = "openai"
+    network = NetworkSettings()
     sources: list[Path] = []
 
     paths = [user_config_path()]
@@ -184,6 +187,11 @@ def load_settings(workspace: Path | None = None) -> Settings:
         sources.append(path)
         if "default_profile" in data:
             default_profile = str(data["default_profile"])
+        raw_network = data.get("network", {})
+        if not isinstance(raw_network, dict):
+            raise ConfigError(f"W pliku {path} sekcja [network] ma zły format.")
+        if raw_network:
+            network = network_from_dict(raw_network, network)
         raw_profiles = data.get("profiles", {})
         if not isinstance(raw_profiles, dict):
             raise ConfigError(f"W pliku {path} sekcja [profiles] ma zły format.")
@@ -192,7 +200,12 @@ def load_settings(workspace: Path | None = None) -> Settings:
                 raise ConfigError(f"W pliku {path} profil {name!r} musi być tabelą TOML.")
             profiles[name] = _profile_from_dict(name, pdata, profiles.get(name))
 
-    return Settings(default_profile=default_profile, profiles=profiles, sources=tuple(sources))
+    return Settings(
+        default_profile=default_profile,
+        profiles=profiles,
+        network=network,
+        sources=tuple(sources),
+    )
 
 
 def profile_to_dict(profile: Profile) -> dict[str, Any]:
@@ -220,6 +233,32 @@ def save_user_profile(profile: Profile, *, make_default: bool = True) -> Path:
     return path
 
 
+def network_to_dict(settings: NetworkSettings) -> dict[str, Any]:
+    """Pola sekcji [network] do zapisu w TOML (tylko różne od domyślnych)."""
+    defaults = NetworkSettings()
+    return {
+        key: getattr(settings, key)
+        for key in NetworkSettings.__dataclass_fields__
+        if getattr(settings, key) is not None and getattr(settings, key) != getattr(defaults, key)
+    }
+
+
+def save_user_network(settings: NetworkSettings) -> Path:
+    """Zapisuje sekcję [network] w ``~/.diy/config.toml`` (pustą usuwa), zachowując resztę."""
+    import tomli_w
+
+    path = user_config_path()
+    data: dict[str, Any] = _read_toml(path) if path.is_file() else {}
+    values = network_to_dict(settings)
+    if values:
+        data["network"] = values
+    else:
+        data.pop("network", None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomli_w.dumps(data), encoding="utf-8")
+    return path
+
+
 def save_env_value(key: str, value: str, path: Path | None = None) -> Path:
     """Zapisuje ``KEY=wartość`` w pliku .env (domyślnie ``~/.diy/.env``)."""
     from dotenv import set_key
@@ -230,5 +269,6 @@ def save_env_value(key: str, value: str, path: Path | None = None) -> Path:
         target.touch()
         if os.name != "nt":
             target.chmod(0o600)
-    set_key(str(target), key, value, quote_mode="never")
+    # Cudzysłowy chronią znaki specjalne w hasłach (#, spacje, =).
+    set_key(str(target), key, value, quote_mode="always")
     return target

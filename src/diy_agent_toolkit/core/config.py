@@ -1,0 +1,234 @@
+"""Konfiguracja: profile i modele (TOML) oraz klucze API (.env, zmienne środowiskowe).
+
+Kolejność (późniejsze nadpisuje wcześniejsze):
+
+1. wartości domyślne wbudowane w toolkit,
+2. konfiguracja użytkownika: ``~/.diy/config.toml`` (katalog można zmienić zmienną ``DIY_HOME``),
+3. konfiguracja projektu: ``<workspace>/.diy/config.toml``.
+
+Klucze API nie są zapisywane w plikach TOML (N-20). Profil wskazuje tylko nazwę zmiennej
+środowiskowej (``api_key_env``), a jej wartość pochodzi ze środowiska albo z plików ``.env``:
+``<workspace>/.env`` i ``~/.diy/.env``. Zmienne ustawione w środowisku mają pierwszeństwo.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from diy_agent_toolkit.core.errors import ConfigError
+
+CONFIG_FILE = "config.toml"
+ENV_FILE = ".env"
+PROJECT_DIR = ".diy"
+
+# Dostawcy obsługiwani w etapie 1. Wszyscy działają przez langchain-openai.
+PROVIDERS = ("openai", "openai-compatible")
+
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+
+# Gotowe ustawienia dla popularnych serwerów zgodnych z API OpenAI.
+PRESETS: dict[str, dict[str, str]] = {
+    "openai": {
+        "provider": "openai",
+        "model": DEFAULT_OPENAI_MODEL,
+        "api_key_env": "OPENAI_API_KEY",
+    },
+    "ollama": {
+        "provider": "openai-compatible",
+        "base_url": "http://localhost:11434/v1",
+        "model": "qwen3",
+    },
+    "lmstudio": {
+        "provider": "openai-compatible",
+        "base_url": "http://localhost:1234/v1",
+        "model": "local-model",
+    },
+}
+
+
+def diy_home() -> Path:
+    """Katalog użytkownika toolkitu (domyślnie ``~/.diy``)."""
+    custom = os.environ.get("DIY_HOME")
+    return Path(custom).expanduser() if custom else Path.home() / PROJECT_DIR
+
+
+def user_config_path() -> Path:
+    return diy_home() / CONFIG_FILE
+
+
+def project_config_path(workspace: Path) -> Path:
+    return workspace / PROJECT_DIR / CONFIG_FILE
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Nazwany zestaw ustawień modelu."""
+
+    name: str
+    provider: str = "openai"
+    model: str = DEFAULT_OPENAI_MODEL
+    base_url: str | None = None
+    api_key_env: str | None = None
+    temperature: float | None = None
+    timeout: float = 120.0
+    max_retries: int = 2
+
+    def api_key(self) -> str | None:
+        """Wartość klucza ze środowiska albo ``None``, gdy profil go nie używa."""
+        if not self.api_key_env:
+            return None
+        return os.environ.get(self.api_key_env) or None
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Wczytana konfiguracja: profile i nazwa profilu domyślnego."""
+
+    default_profile: str = "openai"
+    profiles: Mapping[str, Profile] = field(default_factory=dict)
+    sources: tuple[Path, ...] = ()
+
+    def profile(self, name: str | None = None) -> Profile:
+        """Zwraca profil o podanej nazwie albo domyślny."""
+        wanted = name or self.default_profile
+        try:
+            return self.profiles[wanted]
+        except KeyError:
+            known = ", ".join(sorted(self.profiles)) or "(brak)"
+            raise ConfigError(
+                f"Nie ma profilu {wanted!r}. Dostępne profile: {known}.",
+                hint="Dodaj profil w ~/.diy/config.toml albo uruchom `diy init`.",
+            ) from None
+
+
+_PROFILE_KEYS = {f for f in Profile.__dataclass_fields__ if f != "name"}
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    try:
+        with path.open("rb") as fh:
+            return tomllib.load(fh)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(
+            f"Błąd składni w pliku {path}: {exc}",
+            hint="Popraw plik albo usuń go i uruchom `diy init`.",
+        ) from None
+
+
+def _profile_from_dict(name: str, data: Mapping[str, Any], base: Profile | None) -> Profile:
+    unknown = set(data) - _PROFILE_KEYS
+    if unknown:
+        raise ConfigError(
+            f"Nieznane pola w profilu {name!r}: {', '.join(sorted(unknown))}.",
+            hint=f"Dozwolone pola: {', '.join(sorted(_PROFILE_KEYS))}.",
+        )
+    profile = replace(base, **data) if base else Profile(name=name, **data)
+    validate_profile(profile)
+    return profile
+
+
+def validate_profile(profile: Profile) -> None:
+    if profile.provider not in PROVIDERS:
+        raise ConfigError(
+            f"Profil {profile.name!r}: nieznany dostawca {profile.provider!r}.",
+            hint=f"W tej wersji obsługiwani są: {', '.join(PROVIDERS)}.",
+        )
+    if profile.provider == "openai-compatible" and not profile.base_url:
+        raise ConfigError(
+            f"Profil {profile.name!r}: dostawca 'openai-compatible' wymaga pola base_url.",
+            hint='Np. base_url = "http://localhost:11434/v1" dla Ollamy.',
+        )
+    if not profile.model:
+        raise ConfigError(f"Profil {profile.name!r}: brak nazwy modelu (pole model).")
+
+
+def builtin_profiles() -> dict[str, Profile]:
+    return {name: Profile(name=name, **preset) for name, preset in PRESETS.items()}  # type: ignore[arg-type]
+
+
+def load_env_files(workspace: Path | None = None) -> list[Path]:
+    """Wczytuje ``.env`` z workspace i z ``~/.diy``. Nie nadpisuje istniejących zmiennych."""
+    from dotenv import load_dotenv
+
+    loaded: list[Path] = []
+    candidates = []
+    if workspace is not None:
+        candidates.append(workspace / ENV_FILE)
+    candidates.append(diy_home() / ENV_FILE)
+    for path in candidates:
+        if path.is_file():
+            load_dotenv(path, override=False)
+            loaded.append(path)
+    return loaded
+
+
+def load_settings(workspace: Path | None = None) -> Settings:
+    """Wczytuje konfigurację użytkownika i projektu (bez plików .env)."""
+    profiles: dict[str, Profile] = builtin_profiles()
+    default_profile = "openai"
+    sources: list[Path] = []
+
+    paths = [user_config_path()]
+    if workspace is not None:
+        paths.append(project_config_path(workspace))
+
+    for path in paths:
+        if not path.is_file():
+            continue
+        data = _read_toml(path)
+        sources.append(path)
+        if "default_profile" in data:
+            default_profile = str(data["default_profile"])
+        raw_profiles = data.get("profiles", {})
+        if not isinstance(raw_profiles, dict):
+            raise ConfigError(f"W pliku {path} sekcja [profiles] ma zły format.")
+        for name, pdata in raw_profiles.items():
+            if not isinstance(pdata, dict):
+                raise ConfigError(f"W pliku {path} profil {name!r} musi być tabelą TOML.")
+            profiles[name] = _profile_from_dict(name, pdata, profiles.get(name))
+
+    return Settings(default_profile=default_profile, profiles=profiles, sources=tuple(sources))
+
+
+def profile_to_dict(profile: Profile) -> dict[str, Any]:
+    """Pola profilu do zapisu w TOML (bez nazwy, bez wartości ``None``)."""
+    defaults = Profile(name=profile.name)
+    out: dict[str, Any] = {"provider": profile.provider, "model": profile.model}
+    for key in sorted(_PROFILE_KEYS - {"provider", "model"}):
+        value = getattr(profile, key)
+        if value is not None and value != getattr(defaults, key):
+            out[key] = value
+    return out
+
+
+def save_user_profile(profile: Profile, *, make_default: bool = True) -> Path:
+    """Dopisuje lub nadpisuje profil w ``~/.diy/config.toml``, zachowując resztę pliku."""
+    import tomli_w
+
+    path = user_config_path()
+    data: dict[str, Any] = _read_toml(path) if path.is_file() else {}
+    if make_default:
+        data["default_profile"] = profile.name
+    data.setdefault("profiles", {})[profile.name] = profile_to_dict(profile)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomli_w.dumps(data), encoding="utf-8")
+    return path
+
+
+def save_env_value(key: str, value: str, path: Path | None = None) -> Path:
+    """Zapisuje ``KEY=wartość`` w pliku .env (domyślnie ``~/.diy/.env``)."""
+    from dotenv import set_key
+
+    target = path or diy_home() / ENV_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        target.touch()
+        if os.name != "nt":
+            target.chmod(0o600)
+    set_key(str(target), key, value, quote_mode="never")
+    return target

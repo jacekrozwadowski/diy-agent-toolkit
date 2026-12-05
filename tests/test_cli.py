@@ -8,22 +8,33 @@ from diy_agent_toolkit.cli import main
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as exc:
-        main(["--version"])
-    assert exc.value.code == 0
+    assert main(["--version"]) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"{COMMAND_NAME} {__version__}")
 
 
 def test_no_args_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
-    assert f"usage: {COMMAND_NAME}" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"Usage: {COMMAND_NAME}" in out
+    assert "init" in out
+    assert "run" in out
 
 
-def test_unknown_option_fails() -> None:
-    with pytest.raises(SystemExit) as exc:
-        main(["--nie-ma-takiej-opcji"])
-    assert exc.value.code == 2
+def test_unknown_option_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--nie-ma-takiej-opcji"]) == 2
+    assert "--nie-ma-takiej-opcji" in capsys.readouterr().err
+
+
+def test_run_without_task_is_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run"]) == 2
+
+
+def test_subcommand_help(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run", "--help"]) == 0
+    out = capsys.readouterr().out
+    assert "--read-only" in out
+    assert "[AGENT] ZADANIE" in out
 
 
 def test_python_m_entry_point() -> None:

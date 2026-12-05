@@ -1,6 +1,6 @@
 # DIY Agent Toolkit
 
-> **Status: etap 1 (rdzeń agenta).** Działają `diy init` (konfiguracja i test połączenia) oraz `diy run "zadanie"` (agent z narzędziami plikowymi w bieżącym katalogu). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 2 (interfejs terminalowy).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run "zadanie"` (zadanie bez czatu) i `diy threads` (zapisane rozmowy). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
@@ -97,7 +97,24 @@ cd moj-projekt
 diy
 ```
 
-Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko ten katalog, a zapis plików i komendy wymagają Twojej zgody.
+Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko ten katalog, a zapis, zmiana i usuwanie plików wymagają Twojej zgody (działa od etapu 2).
+
+- Odpowiedź pojawia się na żywo, z Markdownem i kolorowaniem kodu. Kroki agenta (wywołania narzędzi i skrócone wyniki) widać w rozmowie, a lista zadań agenta w panelu po prawej.
+- Przy zapisie lub zmianie pliku pojawia się okno z diffem: **t** (tak), **n** (nie), **z** (zawsze dla tego narzędzia do końca sesji).
+- **Enter** wysyła, **Shift+Enter**, **Ctrl+J** albo `\` na końcu linii dodaje nową linię, **↑/↓** przewija historię wpisów, **Esc** lub **Ctrl+C** przerywa odpowiedź, **Ctrl+D** kończy.
+- Polecenia: `/help`, `/model [profil lub model]`, `/tools`, `/agents`, `/new`, `/resume [nr lub id]`, `/clear`, `/exit`.
+- Rozmowy zapisują się w `~/.diy/threads.sqlite`, osobno dla każdego katalogu.
+
+```bash
+diy -c                       # wznów ostatnią rozmowę w tym katalogu
+diy chat --resume 3f2a       # wznów rozmowę po id (wystarczy początek)
+diy chat -p ollama -m qwen3  # inny profil lub model
+diy chat --read-only         # agent tylko czyta pliki
+diy chat --plain             # tryb liniowy: stare terminale, SSH, przekierowane wejście
+diy threads                  # lista rozmów (--all: ze wszystkich katalogów, --delete ID)
+```
+
+Gdy wejście nie jest terminalem (np. `echo "pytanie" | diy`), czat sam przechodzi w tryb liniowy, a prośby o zapis odrzuca, bo nie ma kogo zapytać. Do pracy bez człowieka służy `diy run`.
 
 ### 4. Własne narzędzie
 

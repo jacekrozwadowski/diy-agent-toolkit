@@ -1,0 +1,302 @@
+"""Czat w Textual: testy na atrapie modelu przez ``App.run_test`` (bez prawdziwego terminala)."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Coroutine, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from textual.pilot import Pilot
+from textual.widgets import Markdown, Static
+
+from conftest import FakeToolModel, fake_model, tool_call
+from diy_agent_toolkit.core.config import Profile, Settings
+from diy_agent_toolkit.core.session import ChatSession
+from diy_agent_toolkit.core.threads import ThreadStore
+from diy_agent_toolkit.tui.app import ChatApp, format_usage
+from diy_agent_toolkit.tui.widgets import (
+    ApprovalScreen,
+    ChatInput,
+    InputHistory,
+    Note,
+    ResumeScreen,
+    StepLine,
+    UserMessage,
+)
+
+PROFILES = {
+    "test": Profile(name="test", provider="openai-compatible", model="fake", base_url="http://x"),
+    "drugi": Profile(name="drugi", provider="openai-compatible", model="m2", base_url="http://y"),
+}
+
+
+@pytest.fixture
+def store(isolated_env: Path) -> Iterator[ThreadStore]:
+    with ThreadStore() as s:
+        yield s
+
+
+def factory(
+    store: ThreadStore, workspace: Path, model: FakeToolModel, thread_id: str | None = None
+) -> Callable[[], ChatSession]:
+    def make() -> ChatSession:
+        return ChatSession(
+            settings=Settings(default_profile="test", profiles=PROFILES),
+            profile=PROFILES["test"],
+            workspace=workspace,
+            store=store,
+            model_factory=lambda _p: model,
+            thread_id=thread_id,
+        )
+
+    return make
+
+
+def run_app(app: ChatApp, scenario: Callable[[Pilot[None]], Coroutine[Any, Any, None]]) -> None:
+    async def main() -> None:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await wait_ready(app, pilot)
+            await scenario(pilot)
+
+    asyncio.run(main())
+
+
+async def wait_ready(app: ChatApp, pilot: Pilot[None]) -> None:
+    for _ in range(200):
+        if app.session is not None:
+            return
+        await pilot.pause(0.02)
+    raise AssertionError("sesja się nie załadowała")
+
+
+async def settle(app: ChatApp, pilot: Pilot[None]) -> None:
+    """Czeka, aż agent skończy pracę i interfejs się odświeży."""
+    for _ in range(300):
+        await pilot.pause(0.02)
+        if not app.busy and not app.workers._workers:
+            break
+    await pilot.pause(0.1)
+
+
+async def type_and_send(app: ChatApp, pilot: Pilot[None], text: str) -> None:
+    chat_input = app.query_one(ChatInput)
+    chat_input.focus()
+    chat_input.text = text
+    await pilot.press("end")
+    await pilot.press("enter")
+    await settle(app, pilot)
+
+
+def texts(app: ChatApp, kind: type[Any]) -> list[str]:
+    result = []
+    for widget in app.query(kind):
+        if isinstance(widget, Markdown):
+            result.append(widget.source)
+        elif isinstance(widget, Static):
+            result.append(str(widget.render()))
+    return result
+
+
+def test_chat_streams_markdown_answer(store: ThreadStore, workspace: Path) -> None:
+    model = fake_model("**Cześć!** Oto `kod`.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "hej")
+        assert texts(app, UserMessage) == ["> hej"]
+        assert texts(app, Markdown) == ["**Cześć!** Oto `kod`."]
+        assert app.session is not None
+        assert store.get(app.session.thread_id) is not None
+        top = str(app.query_one("#top", Static).render())
+        assert "fake" in top and app.session.thread_id in top
+
+    run_app(app, scenario)
+
+
+def test_approval_yes_writes_file(store: ThreadStore, workspace: Path) -> None:
+    model = fake_model(tool_call("write_file", file_path="/a.txt", content="treść\n"), "Zapisane.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "zapisz plik")
+        assert isinstance(app.screen, ApprovalScreen)
+        assert "+treść" in app.screen.request.diff
+        assert not (workspace / "a.txt").exists()
+        await pilot.press("t")
+        await settle(app, pilot)
+        assert (workspace / "a.txt").read_text(encoding="utf-8") == "treść\n"
+        steps = texts(app, StepLine)
+        assert steps and "write_file" in steps[0] and "Updated file" in steps[0]
+        assert "Zapisane." in texts(app, Markdown)
+
+    run_app(app, scenario)
+
+
+def test_approval_no_and_always(store: ThreadStore, workspace: Path) -> None:
+    model = fake_model(
+        tool_call("write_file", "c1", file_path="/1.txt", content="1"),
+        "Nie zapisałem.",
+        tool_call("write_file", "c2", file_path="/2.txt", content="2"),
+        tool_call("write_file", "c3", file_path="/3.txt", content="3"),
+        "Oba zapisane.",
+    )
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "zapisz 1")
+        assert isinstance(app.screen, ApprovalScreen)
+        await pilot.press("n")
+        await settle(app, pilot)
+        assert not (workspace / "1.txt").exists()
+
+        await type_and_send(app, pilot, "zapisz 2 i 3")
+        assert isinstance(app.screen, ApprovalScreen)
+        await pilot.press("z")
+        await settle(app, pilot)
+        # Drugi zapis przeszedł bez pytania („zawsze w tej sesji”).
+        assert not isinstance(app.screen, ApprovalScreen)
+        assert (workspace / "2.txt").exists() and (workspace / "3.txt").exists()
+
+    run_app(app, scenario)
+
+
+def test_slash_commands(store: ThreadStore, workspace: Path) -> None:
+    model = fake_model("pierwsza odpowiedź")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "/help")
+        assert any("/resume" in t for t in texts(app, Note))
+        await type_and_send(app, pilot, "/tools")
+        assert any("write_file *" in t for t in texts(app, Note))
+        await type_and_send(app, pilot, "/agents")
+        await type_and_send(app, pilot, "/nieznane")
+        assert any("Nie znam polecenia" in t for t in texts(app, Note))
+        await type_and_send(app, pilot, "/model")
+        assert any("Profil: test" in t for t in texts(app, Note))
+        await type_and_send(app, pilot, "/model drugi")
+        assert app.session is not None and app.session.profile.model == "m2"
+        await type_and_send(app, pilot, "/model inny")
+        assert app.session.profile.model == "inny"
+        await type_and_send(app, pilot, "pytanie")
+        first = app.session.thread_id
+        await type_and_send(app, pilot, "/new")
+        assert app.session.thread_id != first
+        assert texts(app, UserMessage) == []
+        await type_and_send(app, pilot, "/clear")
+        assert len(app.query(Note)) == 0
+
+    run_app(app, scenario)
+
+
+def test_resume_shows_history(store: ThreadStore, workspace: Path) -> None:
+    first = factory(store, workspace, fake_model("Zapamiętane: 42"))()
+    first.send("zapamiętaj 42", lambda e: None)
+    model = fake_model("Druga")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "/resume")
+        assert isinstance(app.screen, ResumeScreen)
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert app.session is not None and app.session.thread_id == first.thread_id
+        assert texts(app, UserMessage) == ["> zapamiętaj 42"]
+        assert "Zapamiętane: 42" in texts(app, Markdown)
+        await type_and_send(app, pilot, "/resume 1")
+        assert app.session.thread_id == first.thread_id
+
+    run_app(app, scenario)
+
+
+def test_resume_pending_approval_on_start(store: ThreadStore, workspace: Path) -> None:
+    model = fake_model(tool_call("write_file", file_path="/p.txt", content="p"), "ok")
+    first = factory(store, workspace, model)()
+    first.send("zapisz", lambda e: None)
+    app = ChatApp(factory(store, workspace, model, thread_id=first.thread_id))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await settle(app, pilot)
+        assert isinstance(app.screen, ApprovalScreen)
+        await pilot.press("t")
+        await settle(app, pilot)
+        assert (workspace / "p.txt").exists()
+
+    run_app(app, scenario)
+
+
+def test_escape_cancels_running_answer(store: ThreadStore, workspace: Path) -> None:
+    started = asyncio.Event()
+
+    class SlowModel(FakeToolModel):
+        def _stream(self, *args: Any, **kwargs: Any) -> Any:
+            for chunk in super()._stream(*args, **kwargs):
+                import time
+
+                time.sleep(0.05)
+                yield chunk
+
+    model = SlowModel(messages=iter([" ".join(["słowo"] * 100)]))
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        chat_input = app.query_one(ChatInput)
+        chat_input.text = "mów długo"
+        await pilot.press("end", "enter")
+        for _ in range(100):
+            await pilot.pause(0.02)
+            if app.query(Markdown):
+                started.set()
+                break
+        assert started.is_set() and app.busy
+        await pilot.press("escape")
+        await settle(app, pilot)
+        assert not app.busy
+        assert any("Przerwano" in t for t in texts(app, Note))
+
+    run_app(app, scenario)
+
+
+def test_load_error_is_shown(isolated_env: Path) -> None:
+    def broken() -> ChatSession:
+        raise RuntimeError("brak klucza")
+
+    app = ChatApp(broken)
+
+    async def main() -> None:
+        async with app.run_test() as pilot:
+            await pilot.pause(0.3)
+            assert any("brak klucza" in t for t in texts(app, Note))
+            assert app.session is None
+            await pilot.press("ctrl+d")
+
+    asyncio.run(main())
+
+
+def test_input_history_and_multiline(tmp_path: Path, store: ThreadStore, workspace: Path) -> None:
+    path = tmp_path / "hist.jsonl"
+    app = ChatApp(factory(store, workspace, fake_model("a", "b")), history_path=path)
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        chat_input = app.query_one(ChatInput)
+        chat_input.focus()
+        await pilot.press("l", "1", "\\", "enter", "l", "2")
+        assert chat_input.text == "l1\nl2"
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert texts(app, UserMessage) == ["> l1\nl2"]
+        await pilot.press("up")
+        assert chat_input.text == "l1\nl2"
+        await pilot.press("ctrl+c")
+        assert chat_input.text == ""
+
+    run_app(app, scenario)
+    assert InputHistory(path).items == ["l1\nl2"]
+
+
+def test_format_usage() -> None:
+    assert format_usage({}) == ""
+    text = format_usage({"input_tokens": 1200, "output_tokens": 30, "total_tokens": 1230})
+    assert text == "tokeny: 1 230 (wej. 1 200 / wyj. 30)"

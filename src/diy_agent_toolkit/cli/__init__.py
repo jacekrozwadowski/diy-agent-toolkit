@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
-from diy_agent_toolkit.cli import init_cmd, run_cmd
+from diy_agent_toolkit.cli import chat_cmd, init_cmd, run_cmd
 from diy_agent_toolkit.cli._common import state
 
 app = typer.Typer(
@@ -22,6 +22,15 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
+app.command(
+    "chat",
+    help="Interaktywny czat z agentem w bieżącym katalogu (to samo co samo `diy`).",
+    epilog="Przykłady: diy chat -c (ostatnia rozmowa), diy chat --plain (tryb liniowy)",
+)(chat_cmd.chat)
+app.command(
+    "threads",
+    help="Zapisane rozmowy w tym katalogu: lista, usuwanie.",
+)(chat_cmd.threads)
 app.command(
     "init",
     help="Pierwsza konfiguracja: dostawca, model, klucz API i test połączenia.",
@@ -58,11 +67,21 @@ def root(
     debug: Annotated[
         bool, typer.Option("--debug", help="Pokaż pełny ślad błędu (stack trace).")
     ] = False,
+    cont: Annotated[
+        bool,
+        typer.Option("--continue", "-c", help="Czat: wznów ostatnią rozmowę w tym katalogu."),
+    ] = False,
+    resume: Annotated[
+        str | None, typer.Option("--resume", "-r", help="Czat: wznów rozmowę o podanym id.")
+    ] = None,
+    plain: Annotated[
+        bool, typer.Option("--plain", help="Czat w trybie liniowym (bez pełnego ekranu).")
+    ] = False,
 ) -> None:
     state["debug"] = debug
     if ctx.invoked_subcommand is None:
-        # Czat (TUI) dojdzie w etapie 2. Na razie pokazujemy pomoc.
-        typer.echo(ctx.get_help())
+        # Samo `diy` otwiera czat w bieżącym katalogu (F-01).
+        chat_cmd.chat(resume=resume, cont=cont, plain=plain)
 
 
 def _quiet_telemetry() -> None:

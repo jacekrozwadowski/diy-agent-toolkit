@@ -383,3 +383,4 @@ CI (GitHub Actions) uruchamia lint, testy na Windows, macOS i Linux (Python 3.11
 ## Licencja
 
 Proponowana licencja: MIT (do potwierdzenia).
+

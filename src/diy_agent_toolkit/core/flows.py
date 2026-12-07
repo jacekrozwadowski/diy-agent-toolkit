@@ -75,6 +75,7 @@ _FLOW_KEYS = {
     "profile",
     "model",
     "version",
+    "mcp",
 }
 _STEP_KEYS = {
     "id",
@@ -456,6 +457,8 @@ class Flow:
     # Przepływ w Pythonie (F-52): funkcja z ``@flow``.
     func: FlowFunc | None = None
     scope: str = "plik"
+    # Czy serwer ``diy mcp`` wystawia przepływ jako narzędzie (F-61). ``mcp: false`` ukrywa.
+    mcp: bool = True
 
     @property
     def kind(self) -> str:
@@ -499,6 +502,12 @@ class Flow:
                 hint=f"Podaj je, np. {example}",
             )
         return result
+
+
+def _opt_bool(value: Any, where: str, key: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"Przepływ {where}: {key} musi być true albo false.")
+    return value
 
 
 def _read_yaml(path: Path) -> Any:
@@ -566,6 +575,7 @@ def flow_from_yaml(data: Any, path: Path, scope: str = "plik") -> Flow:
         profile=_opt_str(data.get("profile"), where, "profile"),
         model=_opt_str(data.get("model"), where, "model"),
         scope=scope,
+        mcp=_opt_bool(data.get("mcp", True), where, "mcp"),
     )
 
 
@@ -580,6 +590,7 @@ class FlowMeta:
     name: str | None
     description: str | None
     approve: tuple[str, ...]
+    mcp: bool = True
 
 
 def flow(
@@ -588,6 +599,7 @@ def flow(
     name: str | None = None,
     description: str | None = None,
     approve: Iterable[str] = (),
+    mcp: bool = True,
 ) -> Any:
     """Dekorator przepływu w Pythonie (F-52)::
 
@@ -602,10 +614,11 @@ def flow(
     Parametry funkcji to parametry wejściowe (typy i wartości domyślne z sygnatury),
     docstring to opis. ``ctx`` daje kroki ``tool``, ``agent`` i ``step`` zapisywane w logu.
     Funkcja pozostaje zwykłą funkcją: można ją wywołać w teście z własnym ``ctx``.
+    ``mcp=False`` ukrywa przepływ przed serwerem ``diy mcp`` (F-61).
     """
 
     def mark(target: FlowFunc) -> FlowFunc:
-        setattr(target, FLOW_ATTR, FlowMeta(name, description, tuple(approve)))
+        setattr(target, FLOW_ATTR, FlowMeta(name, description, tuple(approve), mcp))
         return target
 
     if func is not None:
@@ -670,6 +683,7 @@ def flow_from_function(func: FlowFunc, path: Path, scope: str = "plik") -> Flow:
         approve=meta.approve,
         func=func,
         scope=scope,
+        mcp=meta.mcp,
     )
 
 

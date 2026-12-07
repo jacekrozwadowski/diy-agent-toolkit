@@ -10,7 +10,15 @@ from typing import Annotated
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
-from diy_agent_toolkit.cli import chat_cmd, flow_cmd, init_cmd, new_cmd, run_cmd, tools_cmd
+from diy_agent_toolkit.cli import (
+    chat_cmd,
+    flow_cmd,
+    init_cmd,
+    mcp_cmd,
+    new_cmd,
+    run_cmd,
+    tools_cmd,
+)
 from diy_agent_toolkit.cli._common import state
 
 app = typer.Typer(
@@ -47,6 +55,7 @@ app.command(
 app.add_typer(new_cmd.app, name="new")
 app.add_typer(tools_cmd.app, name="tools")
 app.add_typer(flow_cmd.app, name="flow")
+app.add_typer(mcp_cmd.app, name="mcp")
 
 
 def _version(value: bool) -> None:

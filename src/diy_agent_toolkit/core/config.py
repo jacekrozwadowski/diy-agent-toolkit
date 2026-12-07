@@ -98,6 +98,10 @@ class Settings:
     # i projektu, bo serwery projektu wymagają zaufania do katalogu (N-23).
     user_mcp: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     project_mcp: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Sekcja [mcp_server]: ustawienia serwera ``diy mcp`` (F-60..F-67), osobno z pliku
+    # użytkownika i projektu (projekt może tylko ukrywać, nie zmienia sieci).
+    user_mcp_server: Mapping[str, Any] = field(default_factory=dict)
+    project_mcp_server: Mapping[str, Any] = field(default_factory=dict)
 
     def profile(self, name: str | None = None) -> Profile:
         """Zwraca profil o podanej nazwie albo domyślny."""
@@ -180,6 +184,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
     network = NetworkSettings()
     sources: list[Path] = []
     mcp: dict[str, dict[str, Mapping[str, Any]]] = {"user": {}, "project": {}}
+    mcp_server: dict[str, Mapping[str, Any]] = {"user": {}, "project": {}}
 
     paths = [("user", user_config_path())]
     if workspace is not None:
@@ -191,6 +196,10 @@ def load_settings(workspace: Path | None = None) -> Settings:
         data = _read_toml(path)
         sources.append(path)
         mcp[scope] = _mcp_section(data, path)
+        raw_server = data.get("mcp_server", {})
+        if not isinstance(raw_server, dict):
+            raise ConfigError(f"W pliku {path} sekcja [mcp_server] ma zły format.")
+        mcp_server[scope] = raw_server
         if "default_profile" in data:
             default_profile = str(data["default_profile"])
         raw_network = data.get("network", {})
@@ -213,6 +222,8 @@ def load_settings(workspace: Path | None = None) -> Settings:
         sources=tuple(sources),
         user_mcp=mcp["user"],
         project_mcp=mcp["project"],
+        user_mcp_server=mcp_server["user"],
+        project_mcp_server=mcp_server["project"],
     )
 
 

@@ -1,6 +1,6 @@
 # DIY Agent Toolkit
 
-> **Status: etap 3a (własne narzędzia).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent` i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 3c (serwer MCP).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent|flow` i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP), `diy flow` (przepływy) oraz `diy mcp` (serwer MCP na stdio albo HTTPS). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
@@ -279,14 +279,79 @@ def raport(katalog: Annotated[str, "Katalog z plikami"] = "dane", *, ctx) -> str
 
 Przepływy z `.diy/flows/` projektu są widoczne (po nazwie, w `diy flow list`), gdy katalog jest zaufany, bo mogą uruchamiać kod Pythona. Plik podany ścieżką uruchamia się zawsze. W cronie i Harmonogramie zadań klucze API trzymaj w `~/.diy/.env`.
 
-### 6. Serwer MCP
+### 6. Serwer MCP (działa od etapu 3)
+
+Wymaga dodatku: `pip install "diy-agent-toolkit[mcp]"`. Serwer wystawia przepływy (`.diy/flows/`, `~/.diy/flows/`) i własne narzędzia (`.diy/tools/`, `~/.diy/tools/`) jako narzędzia MCP. Parametry przepływu stają się schematem argumentów, a narzędzie z `@tool` ma schemat z sygnatury funkcji.
 
 ```bash
-diy mcp                       # serwer MCP na stdio, uruchamiany przez klienta
-diy mcp config claude-desktop # gotowy fragment konfiguracji klienta
+diy mcp list -C D:\projekty\ksiegowy        # co serwer wystawi (i co jest ukryte)
+diy mcp config claude-desktop -C D:\projekty\ksiegowy   # fragment konfiguracji klienta
+diy mcp config vscode -C ...                  # także: cursor, claude-code
+diy mcp -C D:\projekty\ksiegowy             # serwer na stdio (tak uruchamia go klient)
 ```
 
-Wklej wypisany fragment do konfiguracji Claude Desktop, VS Code lub Cursora, a Twoje przepływy i narzędzia pojawią się w kliencie jako narzędzia MCP.
+Wklej wypisany fragment do konfiguracji klienta (polecenie podpowiada, do którego pliku) i uruchom klienta ponownie. Klient startuje serwer w swoim katalogu, dlatego konfiguracja zawsze ma `-C <katalog projektu>`. Projekt musi być zaufany (`diy tools trust`), inaczej jego narzędzia i przepływy są pominięte. Zewnętrzne serwery z `[mcp_servers]` nie są przekazywane dalej. Po zmianie przepływów lub narzędzi zrestartuj serwer w kliencie.
+
+Jak działa wywołanie:
+
+- Każde wywołanie jest niezależne: wejście, wynik i log przebiegu w `~/.diy/runs/` (także dla pojedynczego narzędzia). `diy flow runs` pokazuje historię.
+- O zgodę na wywołanie pyta klient MCP (np. Claude Desktop), więc serwer już nie pyta o samo narzędzie.
+- Gdy przepływ w trakcie potrzebuje zgody, której nie ma w pliku (`approve`), albo pyta użytkownika (`ctx.ask("Pytanie?", choices=[...])` w przepływie Pythona), serwer pyta człowieka przez klienta (MCP elicitation). Klient bez tej funkcji dostaje błąd z kodem 4 i podpowiedzią, jak w `diy run`.
+- Postęp kroków przepływu trafia do klienta jako powiadomienia o postępie.
+
+Ukrywanie: `mcp: false` w pliku przepływu, `@flow(mcp=False)`, `@tool(mcp=False)` albo w `config.toml`:
+
+```toml
+[mcp_server]
+hide = ["test_*", "skasuj"]      # wzorce nazw do ukrycia
+# only = ["raport*"]             # albo: pokaż tylko te
+```
+
+#### Serwer po HTTPS z tokenem
+
+Gdy klient nie może uruchomić procesu albo chcesz jeden serwer dla kilku klientów, uruchom go jako usługę HTTP (transport streamable HTTP):
+
+```bash
+diy mcp --http -C D:\projekty\ksiegowy   # https://127.0.0.1:8765/mcp
+diy mcp token                             # token (nagłówek Authorization: Bearer <token>)
+diy mcp config vscode --http              # fragment dla VS Code (zapyta o token)
+diy mcp config cursor --http              # fragment dla Cursora (z tokenem w pliku)
+```
+
+Serwer działa tylko po HTTPS i odrzuca żądania bez tokenu (401). Domyślnie słucha na `127.0.0.1`, czyli tylko ten komputer. Token jest tworzony przy pierwszym uruchomieniu i zapisany w `~/.diy/.env` (`DIY_MCP_TOKEN`); nowy daje `diy mcp token --new`. Claude Desktop łączy się z lokalnymi serwerami tylko przez stdio, więc dla niego użyj zwykłego `diy mcp config claude-desktop`.
+
+Certyfikat: przy pierwszym `diy mcp --http` toolkit tworzy w `~/.diy/mcp/` lokalne CA (`ca.pem`) i podpisany nim certyfikat serwera (`server.pem`, `server-key.pem`) dla `localhost`, `127.0.0.1` i nazwy komputera. Nie trzeba OpenSSL ani innych programów. Klucz prywatny CA nie jest nigdzie zapisywany, więc po utworzeniu certyfikatu nikt nie podpisze nim certyfikatu dla innej strony. Dzięki temu dodanie CA do zaufanych nie otwiera drogi do podszywania się. Klient musi ufać `ca.pem`, bo certyfikat nie pochodzi z publicznego urzędu. `diy mcp cert` pokazuje szczegóły i polecenia:
+
+```bash
+diy mcp cert                                   # ścieżki, odcisk SHA-256, jak zaufać
+certutil -user -addstore Root %USERPROFILE%\.diy\mcp\ca.pem   # Windows, bieżący użytkownik (system zapyta o potwierdzenie)
+# klienci na Node.js (VS Code, Cursor): zmienna NODE_EXTRA_CA_CERTS=<ścieżka do ca.pem>
+diy mcp cert --new --host moj-komputer.firma.local   # nowy certyfikat z dodatkową nazwą
+```
+
+Gdy coś nie działa:
+
+- VS Code wczytuje certyfikaty z magazynu Windows przy starcie okna. Po imporcie nowego CA (także po `diy mcp cert --new`) zrób `Developer: Reload Window`.
+- `fetch failed: AggregateError` w logu klienta oznacza, że serwer nie działa albo adres jest zły. Domyślny adres to `https://127.0.0.1:8765/mcp`.
+- curl na Windows: dodaj `--noproxy "*"` (za proxy firmowym) i `--ssl-no-revoke` (lokalne CA nie ma listy odwołań). Bez tokenu odpowiedź to 401.
+
+Część klientów odrzuca certyfikaty spoza publicznych urzędów mimo dodania CA. Wtedy użyj własnego certyfikatu, np. wydanego przez firmowe CA, któremu komputery w firmie już ufają:
+
+```bash
+diy mcp --http --cert C:\certs\serwer.pem --key C:\certs\serwer.key
+```
+
+albo na stałe w `~/.diy/config.toml` (ustawienia sieci tylko w pliku użytkownika, nie projektu):
+
+```toml
+[mcp_server]
+host = "127.0.0.1"        # "0.0.0.0" = dostępny z sieci (chroni go wtedy tylko token)
+port = 8765
+cert = "C:/certs/serwer.pem"
+key = "C:/certs/serwer.key"
+# hosts = ["moj-komputer.firma.local"]          # dodatkowe nazwy w certyfikacie z toolkitu
+# allowed_hosts = ["moj-komputer.firma.local"]  # nagłówki Host przyjmowane poza localhostem
+```
 
 ## Rozwój
 

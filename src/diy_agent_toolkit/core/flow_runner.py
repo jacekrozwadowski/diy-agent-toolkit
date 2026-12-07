@@ -10,6 +10,8 @@ Kody wyjścia (``FlowRun.exit_code``):
 - 130: przerwano (Ctrl+C).
 
 Silnik nigdy nie pyta w terminalu. Każdy przebieg ma log w ``~/.diy/runs/`` (F-57).
+Gdy przepływ działa jako narzędzie serwera MCP (F-64), brakującą zgodę albo odpowiedź
+może dać człowiek po stronie klienta: silnik woła wtedy ``approver`` / ``asker``.
 """
 
 from __future__ import annotations
@@ -38,12 +40,14 @@ from diy_agent_toolkit.core.flows import (
     Step,
     load_python_module,
 )
+from diy_agent_toolkit.core.runner import ToolCall
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Profile, Settings
     from diy_agent_toolkit.core.registry import Registry
 
 EXIT_OK = 0
+ANSWER_FIELD = "odpowiedz"
 EXIT_FAILED = 1
 EXIT_CONFIG = 2
 EXIT_PROVIDER = 3
@@ -89,6 +93,10 @@ class FlowEvent:
 
 EventCallback = Callable[[FlowEvent], None]
 ModelFactory = Callable[["Profile"], Any]
+# Zgoda człowieka na wywołania narzędzi w kroku (id kroku, wywołania) -> zatwierdzić?
+Approver = Callable[[str, list[ToolCall]], bool]
+# Pytanie do człowieka (treść, schemat JSON odpowiedzi) -> odpowiedź albo None (odmowa).
+Asker = Callable[[str, dict[str, Any]], "dict[str, Any] | None"]
 
 
 @dataclass
@@ -199,6 +207,8 @@ class FlowEngine:
         model: str | None = None,
         sleep: Callable[[float], None] = time.sleep,
         log: bool = True,
+        approver: Approver | None = None,
+        asker: Asker | None = None,
     ) -> None:
         self.workspace = workspace.resolve()
         self.settings = settings
@@ -209,6 +219,8 @@ class FlowEngine:
         self.model = model
         self._sleep = sleep
         self._log = log
+        self.approver = approver
+        self.asker = asker
         self._models: dict[tuple[str, str | None], Any] = {}
         self._modules: dict[str, Any] = {}
         # Stan bieżącego przebiegu.
@@ -241,7 +253,9 @@ class FlowEngine:
 
     # --- przebieg ---
 
-    def run(self, flow: Flow, inputs: Mapping[str, Any] | None = None) -> FlowRun:
+    def run(
+        self, flow: Flow, inputs: Mapping[str, Any] | None = None, *, kind: str | None = None
+    ) -> FlowRun:
         """Uruchamia przepływ. Błąd parametrów to ``ConfigError`` (przed zapisem logu);
         błędy kroków trafiają do ``FlowRun`` (status, kod wyjścia, log)."""
         values = flow.prepare_inputs(inputs or {})
@@ -254,7 +268,7 @@ class FlowEngine:
             "id": run_id,
             "flow": flow.name,
             "file": str(flow.path),
-            "kind": flow.kind,
+            "kind": kind or flow.kind,
             "workspace": str(self.workspace),
             "inputs": values,
             "status": "running",
@@ -310,6 +324,33 @@ class FlowEngine:
             exit_code=result.exit_code,
             duration_s=self._data["duration_s"],
         )
+
+    def run_tool(self, name: str, args: Mapping[str, Any]) -> FlowRun:
+        """Jedno narzędzie z rejestru jako przebieg z logiem (serwer MCP, F-63).
+
+        Zgodę na wywołanie dał już klient MCP (F-64), więc narzędzie jest zatwierdzone.
+        """
+        entry = self.registry.tool(name)
+        call_args = dict(args)
+
+        def body(ctx: FlowContext) -> Any:
+            step = Step(
+                id=ctx._id(entry.name),
+                kind="tool",
+                target=entry.name,
+                with_=call_args,
+                approve=(entry.name,),
+            )
+            return ctx._execute(step)
+
+        flow = Flow(
+            name=entry.name,
+            path=Path(entry.source),
+            description=entry.description,
+            func=body,
+            scope=entry.scope,
+        )
+        return self.run(flow, {}, kind="tool")
 
     # --- YAML ---
 
@@ -469,6 +510,9 @@ class FlowEngine:
     def _call_tool(self, step: Step, args: dict[str, Any]) -> Any:
         entry = self.registry.tool(step.target)
         if entry.risky and not _approved(entry.name, self._approvals(step)):
+            call = ToolCall(name=entry.name, args=dict(args))
+            if self._ask_approval(step, [call]):
+                return self.registry.invoke(entry.name, args)
             raise ApprovalRequired(
                 f"Krok {step.id}: narzędzie {entry.name} wymaga zgody, a przepływ jej nie daje. "
                 "Przebieg przerwany bez wykonania narzędzia.",
@@ -476,6 +520,26 @@ class FlowEngine:
                 "(dla całego przepływu albo tylko w tym kroku).",
             )
         return self.registry.invoke(entry.name, args)
+
+    def _ask_approval(self, step: Step, calls: list[ToolCall]) -> bool:
+        """Pyta człowieka (przez klienta MCP) o zgodę; bez ``approver`` zawsze nie."""
+        if self.approver is None:
+            return False
+        approved = bool(self.approver(step.id, calls))
+        record = next(
+            (r for r in reversed(self._data.get("steps", [])) if r.get("id") == step.id), None
+        )
+        if record is not None:
+            key = "approved_by_user" if approved else "declined_by_user"
+            record.setdefault(key, []).extend(c.name for c in calls)
+            self._save()
+        self.emit(
+            "note",
+            step.id,
+            ("Zgoda użytkownika: " if approved else "Brak zgody użytkownika: ")
+            + ", ".join(c.preview() for c in calls),
+        )
+        return approved
 
     def _python_func(self, target: str) -> Callable[..., Any]:
         module_ref, _, func_name = target.rpartition(":")
@@ -523,7 +587,7 @@ class FlowEngine:
         from diy_agent_toolkit.core import providers
         from diy_agent_toolkit.core.builder import pick_profile, resolve
         from diy_agent_toolkit.core.factory import build_agent
-        from diy_agent_toolkit.core.runner import ToolCall, run_task
+        from diy_agent_toolkit.core.runner import run_task
 
         resolved = resolve(self.registry, step.target)
         if step.tools is not None:
@@ -571,7 +635,13 @@ class FlowEngine:
         try:
             agent = build_agent(self._chat_model(profile), options, checkpointer=checkpointer)
             result = run_task(
-                agent, prompt, on_step=on_call, thread_id=uuid.uuid4().hex if checkpointer else None
+                agent,
+                prompt,
+                on_step=on_call,
+                thread_id=uuid.uuid4().hex if checkpointer else None,
+                approve=(lambda calls: self._ask_approval(step, calls))
+                if self.approver is not None
+                else None,
             )
         except DiyError:
             raise
@@ -587,6 +657,11 @@ class FlowEngine:
         if result.pending:
             names = sorted({c.name for c in result.pending})
             first = result.pending[0].preview()
+            if self.approver is not None:
+                raise ApprovalRequired(
+                    f"Krok {step.id}: użytkownik nie zgodził się na {first}. "
+                    "Przebieg przerwany bez wykonania tej operacji."
+                )
             raise ApprovalRequired(
                 f"Krok {step.id}: agent chciał wykonać {first}, a przepływ nie daje zgody "
                 f"na {', '.join(names)}. Przebieg przerwany bez wykonania tej operacji.",
@@ -802,6 +877,52 @@ class FlowContext:
             func=lambda: func(*args, **kwargs),
         )
         return self._execute(step)
+
+    def ask(
+        self,
+        question: str,
+        /,
+        *,
+        default: str | None = None,
+        choices: Iterable[str] | None = None,
+    ) -> str:
+        """Pyta człowieka w trakcie przepływu (MCP elicitation, F-64).
+
+        Bez człowieka (``diy run``, cron) zwraca ``default``; bez wartości domyślnej przebieg
+        kończy się kodem 4, jak przy braku zgody.
+        """
+        options = [str(c) for c in choices] if choices is not None else None
+        engine = self._engine
+        field_schema: dict[str, Any] = {"type": "string", "title": question}
+        if options:
+            field_schema["enum"] = options
+        if default is not None:
+            field_schema["default"] = default
+        schema = {
+            "type": "object",
+            "properties": {ANSWER_FIELD: field_schema},
+            "required": [ANSWER_FIELD],
+        }
+        where = self.current or "ask"
+        answer: dict[str, Any] | None = None
+        if engine.asker is not None:
+            answer = engine.asker(question, schema)
+        if answer is not None and ANSWER_FIELD in answer:
+            value = str(answer[ANSWER_FIELD])
+            engine._data.setdefault("answers", []).append({"question": question, "answer": value})
+            engine._save()
+            engine.emit("note", self.current, f"Odpowiedź: {question} → {value}")
+            return value
+        if default is not None:
+            engine.emit("note", self.current, f"{question} → {default} (domyślnie)")
+            return default
+        if engine.asker is None:
+            raise ApprovalRequired(
+                f"Krok {where}: przepływ pyta „{question}”, a nie ma kogo zapytać.",
+                hint="Podaj default= w ctx.ask() albo uruchom przepływ z klienta MCP, "
+                "który pozwala odpowiadać na pytania.",
+            )
+        raise ApprovalRequired(f"Krok {where}: użytkownik nie odpowiedział na „{question}”.")
 
     def log(self, message: str) -> None:
         """Notatka w logu przebiegu i na stderr."""

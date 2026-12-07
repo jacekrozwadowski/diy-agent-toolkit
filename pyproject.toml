@@ -41,11 +41,18 @@ dependencies = [
 [project.optional-dependencies]
 # Zewnętrzne serwery MCP jako narzędzia (F-12). Czysty Python; na Windows mcp ciągnie
 # pywin32, które ma gotowe wheele.
+# Serwer `diy mcp` (F-60..F-67) korzysta z tej samej biblioteki mcp (stdio i streamable
+# HTTP przez uvicorn/starlette, czysty Python), a certyfikat HTTPS tworzy cryptography
+# (gotowe wheele abi3 na Windows, macOS i Linux).
 mcp = [
     "langchain-mcp-adapters>=0.3,<0.4",
+    "mcp>=1.23,<2",
+    "cryptography>=43",
 ]
 dev = [
     "langchain-mcp-adapters>=0.3,<0.4",
+    "mcp>=1.23,<2",
+    "cryptography>=43",
     "pytest>=8",
     "pytest-cov>=5",
     "ruff>=0.8",

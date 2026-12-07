@@ -17,6 +17,7 @@ from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
+from diy_agent_toolkit.core import clipboard
 from diy_agent_toolkit.core.mentions import complete, strip_attachments, workspace_files
 from diy_agent_toolkit.core.runner import ToolCall
 from diy_agent_toolkit.core.session import (
@@ -121,6 +122,7 @@ class ChatApp(App[None]):
         Binding("escape", "interrupt(False)", "Przerwij", show=False),
         Binding("ctrl+c", "interrupt", "Przerwij", show=False, priority=True),
         Binding("ctrl+d", "quit", "Wyjdź", show=False, priority=True),
+        Binding("ctrl+o", "copy_last", "Kopiuj odpowiedź", show=False, priority=True),
     ]
 
     def __init__(
@@ -145,6 +147,8 @@ class ChatApp(App[None]):
         self._queue: list[str] = []
         self._files: list[str] = []
         self._files_at = -FILES_CACHE_SECONDS
+        # Czy ostatnie kopiowanie trafiło do schowka systemowego (False: tylko OSC 52).
+        self.copied_to_system = False
 
     # --- układ ---
 
@@ -341,7 +345,7 @@ class ChatApp(App[None]):
             self.exit()
             return
         if name == "/help":
-            self.note(commands.help_text(commands.KEYS_TUI))
+            self.note(commands.help_text(commands.KEYS_TUI, commands.COPY_HELP_TUI))
             return
         if name == "/clear":
             self.log_view.remove_children()
@@ -357,7 +361,9 @@ class ChatApp(App[None]):
             self.note("Najpierw poczekaj na koniec odpowiedzi albo przerwij ją (Esc).")
             return
         session = self.session
-        if name == "/agents":
+        if name == "/copy":
+            self._copy_from_history(arg)
+        elif name == "/agents":
             self.note(commands.agents_text(session))
         elif name == "/tools":
             self.note(commands.tools_text(session))
@@ -410,8 +416,53 @@ class ChatApp(App[None]):
         self._update_status()
         self._render_history()
 
+    # --- kopiowanie ---
+
+    def copy_to_clipboard(self, text: str) -> None:
+        """Schowek systemowy (Windows bez dodatkowych narzędzi) oraz OSC 52 dla terminala.
+
+        Textual używa tej metody także przy Ctrl+C w polu wpisu i w zaznaczeniu myszą.
+        """
+        super().copy_to_clipboard(text)
+        self.copied_to_system = clipboard.copy(text)
+
+    def _copy(self, text: str, label: str) -> None:
+        self.copy_to_clipboard(text)
+        self.notify(commands.copied_note(label, text, self.copied_to_system), timeout=3)
+
+    def _copy_from_history(self, arg: str) -> None:
+        if self.session is None:
+            self.note("Agent jeszcze się ładuje. Spróbuj za chwilę.", "error")
+            return
+        text, label = commands.copy_payload(self.session.history(), arg)
+        if text is None:
+            self.notify(label, severity="warning", timeout=3)
+            return
+        self._copy(text, label)
+
+    def action_copy_last(self) -> None:
+        self._copy_from_history("")
+
+    def _copy_selection(self) -> bool:
+        """Kopiuje tekst zaznaczony myszą w rozmowie albo w polu wpisu."""
+        selected = self.screen.get_selected_text()
+        if selected:
+            self._copy(selected, "zaznaczenie")
+            self.screen.clear_selection()
+            return True
+        focused = self.focused
+        if isinstance(focused, ChatInput) and focused.selected_text:
+            self._copy(focused.selected_text, "zaznaczenie")
+            return True
+        return False
+
     def action_interrupt(self, clear_input: bool = True) -> None:
-        """Esc i Ctrl+C przerywają odpowiedź; gdy agent stoi, Ctrl+C czyści pole wpisu."""
+        """Esc i Ctrl+C przerywają odpowiedź; gdy agent stoi, Ctrl+C czyści pole wpisu.
+
+        Ctrl+C przy zaznaczonym tekście kopiuje go (jak w zwykłym terminalu).
+        """
+        if clear_input and self._copy_selection():
+            return
         if self.busy and self.session is not None:
             self.session.cancel()
             self.note("Przerywam…")

@@ -26,6 +26,7 @@ def ws(workspace: Path) -> Path:
     (workspace / ".env").write_text("OPENAI_API_KEY=sk-tajny\n", encoding="utf-8")
     (workspace / "docs" / ".env.local").write_text("X=sk-tajny\n", encoding="utf-8")
     (workspace / "obraz.png").write_bytes(b"\x89PNG\r\n\x00\x00\x00")
+    (workspace / "dane.bin").write_bytes(b"\x00\x01\x02")
     (workspace / ".git").mkdir()
     (workspace / ".git" / "config").write_text("x", encoding="utf-8")
     return workspace
@@ -59,13 +60,13 @@ def test_expand_attaches_text_files(ws: Path) -> None:
 def test_expand_refuses_secrets_outside_and_binary(ws: Path, tmp_path: Path) -> None:
     (tmp_path / "poza.txt").write_text("sekret", encoding="utf-8")
     result = expand(
-        "@.env @docs/.env.local @../poza.txt @obraz.png @brak.txt @wszyscy @/notatki.md", ws
+        "@.env @docs/.env.local @../poza.txt @dane.bin @brak.txt @wszyscy @/notatki.md", ws
     )
     reasons = {s.path: s.reason for s in result.skipped}
     assert "sekretami" in reasons[".env"]
     assert "sekretami" in reasons["docs/.env.local"]
     assert "poza katalogiem" in reasons["../poza.txt"]
-    assert reasons["obraz.png"] == "plik binarny"
+    assert reasons["dane.bin"] == "plik binarny"
     assert reasons["brak.txt"] == "nie ma takiego pliku"
     assert "wszyscy" not in reasons  # zwykłe słowo po @, nie ścieżka
     assert [a.path for a in result.attachments] == ["/notatki.md"]
@@ -126,3 +127,19 @@ def test_windows_line_endings_are_normalized(ws: Path) -> None:
     (ws / "crlf.txt").write_bytes(b"a;b\r\n1;2\r\nstary mac\rkoniec\r\n")
     content = expand("@crlf.txt", ws).attachments[0].content
     assert content == "a;b\n1;2\nstary mac\nkoniec\n"
+
+
+def test_expand_points_agent_to_images_and_pdf(ws: Path) -> None:
+    (ws / "dane").mkdir()
+    (ws / "dane" / "skan.PDF").write_bytes(b"%PDF-1.4\x00" + b"x" * 200_000)
+    result = expand("Odczytaj @obraz.png i @dane/skan.PDF", ws)
+    assert not result.skipped
+    assert [(a.path, a.media) for a in result.attachments] == [
+        ("/obraz.png", "obraz"),
+        ("/dane/skan.PDF", "PDF"),
+    ]
+    assert '<file path="/obraz.png" type="image">' in result.text
+    assert 'read_file("/obraz.png")' in result.text
+    assert '<file path="/dane/skan.PDF" type="pdf">' in result.text
+    assert "\x89PNG" not in result.text
+    assert result.notes()[0].startswith("Dołączono /obraz.png (obraz, 9 B; agent odczyta")

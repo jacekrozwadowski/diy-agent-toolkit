@@ -198,3 +198,12 @@ def test_chat_session_asks_before_risky_tool(project: Path, store: ThreadStore) 
     assert result.done
     finished = [e for e in events if isinstance(e, ToolFinished)]
     assert finished and "wysłano: hej" in finished[0].preview()
+
+
+def test_default_prompt_tells_agent_about_files_and_images(project: Path) -> None:
+    _, options = options_for(project)
+    model = fake_model("ok")
+    run_task(build_agent(model, options), "odczytaj plik dane/ocr.png")
+    prompt = system_text(model)
+    assert "/dane/ocr.png" in prompt and "obrazy" in prompt
+    assert "nie odpowiadaj, że nie masz" in prompt

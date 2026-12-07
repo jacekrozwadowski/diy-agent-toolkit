@@ -1,0 +1,57 @@
+# Przepływ: $name
+# Uruchom:    diy run $path --input temat="kot"
+# Sprawdź:    diy flow validate $path
+# Historia:   diy flow runs
+#
+# Wyrażenia $${{ ... }} wstawiają parametry (inputs.x) i wyniki kroków (steps.<id>.output).
+name: $name
+description: Przykładowy przepływ, opisz tu, co robi
+
+# Parametry wejściowe: typ (string, integer, number, boolean, array, object),
+# opis i wartość domyślna. Parametr bez default jest wymagany.
+inputs:
+  temat:
+    type: string
+    description: O czym ma być notatka
+  zdania:
+    type: integer
+    default: 3
+
+# Zgody dla pracy bez człowieka: narzędzia, których kroki mogą używać bez pytania.
+# Bez zgody krok, który chce np. zapisać plik, przerywa przebieg (kod wyjścia 4).
+approve: [write_file, edit_file]
+
+steps:
+  - id: notatka
+    agent: default            # agent z .diy/agents/ albo wbudowany default
+    read_only: true           # ten krok tylko pisze tekst, nie zmienia plików
+    prompt: >-
+      Napisz $${{ inputs.zdania }} zdania o: $${{ inputs.temat }}.
+      Odpowiedz samym tekstem.
+    retry: 1                  # przy błędzie (np. sieci) spróbuj jeszcze raz
+
+  - id: zapisz
+    agent: default
+    prompt: >-
+      Zapisz poniższy tekst do pliku notatki/$${{ inputs.temat }}.md i odpowiedz samą ścieżką.
+      $${{ steps.notatka.output }}
+    when: $${{ len(steps.notatka.output) > 0 }}
+
+# Inne rodzaje kroków (odkomentuj i dopasuj):
+#
+#  - id: kurs
+#    tool: kurs_walut          # narzędzie z .diy/tools/ lub serwera MCP, bez modelu
+#    with: {waluta: EUR}
+#
+#  - id: policz
+#    python: skrypty/policz.py:policz   # funkcja Pythona (ścieżka względem tego pliku)
+#    with: {tekst: "$${{ steps.notatka.output }}"}
+#    on_error: continue        # albo krok (lub lista kroków) wykonywany przy błędzie
+#
+#  - id: kazdy
+#    tool: kurs_walut
+#    for_each: [EUR, USD]      # pętla; bieżący element to item, numer to index
+#    with: {waluta: "$${{ item }}"}
+
+# Wynik przepływu (stdout). Bez tego pola: wynik ostatniego kroku.
+output: $${{ steps.zapisz.output }}

@@ -1,4 +1,5 @@
-"""``diy run``: jedno zadanie dla agenta bez interfejsu czatu (F-20)."""
+"""``diy run``: jedno zadanie dla agenta bez interfejsu czatu (F-20)
+albo przepływ z pliku: ``diy run plik.yaml --input klucz=wartość`` (F-54)."""
 
 from __future__ import annotations
 
@@ -33,6 +34,35 @@ def _parse_positionals(values: list[str]) -> tuple[str, str]:
     return agent, task
 
 
+def _is_flow_ref(args: list[str], workspace: Path | None, with_inputs: bool) -> bool:
+    """Czy argumenty to przepływ (plik albo nazwa z .diy/flows), a nie treść zadania.
+
+    ``.py`` liczy się tylko, gdy plik istnieje (zadanie „popraw main.py” to nie przepływ).
+    Samo słowo (bez spacji) to przepływ, gdy jest taki w .diy/flows albo podano --input.
+    """
+    from diy_agent_toolkit.core.flows import FLOW_SUFFIXES, looks_like_flow_file, split_ref
+
+    if len(args) != 1 and not (args and looks_like_flow_file(args[0])):
+        return False
+    value = args[0]
+    if any(ch.isspace() for ch in value) or value == "-":
+        return False
+    if looks_like_flow_file(value):
+        path, _ = split_ref(value)
+        bases = [Path.cwd()] + ([workspace] if workspace is not None else [])
+        if (path.is_absolute() and path.is_file()) or any((b / path).is_file() for b in bases):
+            return True
+        return path.suffix.lower() in FLOW_SUFFIXES
+    if with_inputs:
+        return True
+    from diy_agent_toolkit.core.flows import discover_flows
+
+    try:
+        return value in discover_flows((workspace or Path.cwd()).resolve())
+    except Exception:
+        return False
+
+
 @guarded
 def run(
     args: Annotated[
@@ -40,7 +70,8 @@ def run(
         typer.Argument(
             metavar="[AGENT] ZADANIE",
             help='Treść zadania; "-" czyta ją ze standardowego wejścia. '
-            "Opcjonalnie najpierw nazwa agenta z .diy/agents/ (domyślnie 'default').",
+            "Opcjonalnie najpierw nazwa agenta z .diy/agents/ (domyślnie 'default'). "
+            "Plik .yaml (albo plik.py z @flow) uruchamia przepływ.",
             show_default=False,
         ),
     ],
@@ -63,12 +94,53 @@ def run(
     quiet: Annotated[
         bool, typer.Option("--quiet", "-q", help="Nie pokazuj postępu na stderr.")
     ] = False,
+    inputs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--input",
+            "-i",
+            metavar="KLUCZ=WARTOŚĆ",
+            help="Przepływ: parametr wejściowy (można powtarzać).",
+        ),
+    ] = None,
+    input_file: Annotated[
+        Path | None,
+        typer.Option("--input-file", metavar="PLIK.json", help="Przepływ: parametry z JSON."),
+    ] = None,
 ) -> int:
     from diy_agent_toolkit.core import config, mentions, providers
     from diy_agent_toolkit.core.builder import pick_profile, resolve
     from diy_agent_toolkit.core.factory import build_agent
     from diy_agent_toolkit.core.runner import ToolCall, run_task
 
+    if _is_flow_ref(args, workspace_opt, bool(inputs) or input_file is not None):
+        from diy_agent_toolkit.cli.flow_cmd import run_flow_cli
+
+        if len(args) > 1:
+            raise ConfigError(
+                "Przepływ przyjmuje parametry przez --input, nie jako tekst zadania.",
+                hint=f"Np. diy run {args[0]} --input klucz=wartość",
+            )
+        if read_only:
+            raise ConfigError(
+                "--read-only działa tylko dla zadań agenta, nie dla przepływów.",
+                hint="W przepływie ustaw read_only: true w kroku agent.",
+            )
+        return run_flow_cli(
+            args[0],
+            inputs=inputs,
+            input_file=input_file,
+            workspace_opt=workspace_opt,
+            profile_name=profile_name,
+            model_name=model_name,
+            as_json=as_json,
+            quiet=quiet,
+        )
+    if inputs or input_file is not None:
+        raise ConfigError(
+            "--input i --input-file działają tylko z plikiem przepływu.",
+            hint="Np. diy run raport.yaml --input katalog=dane",
+        )
     agent_name, task = _parse_positionals(args)
     workspace = (workspace_opt or Path.cwd()).resolve()
     if not workspace.is_dir():

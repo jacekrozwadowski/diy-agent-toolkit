@@ -110,6 +110,13 @@ jobs:
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" new tool licz -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools test licz -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools list --no-mcp -C "$RUNNER_TEMP/proj"
+          # Etap 3b: przepływ z krokiem tool, bez modelu; log przebiegu i historia.
+          # (znak dolara osobno, bo GitHub Actions podstawia wyrażenia w podwójnych klamrach)
+          printf 'inputs: {tekst: string}\nsteps:\n  - id: l\n    tool: licz\n    with: {tekst: "%s{{ inputs.tekst }}"}\n' '$' > "$RUNNER_TEMP/proj/licz.yaml"
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" flow validate licz.yaml -C "$RUNNER_TEMP/proj"
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" run "$RUNNER_TEMP/proj/licz.yaml" -C "$RUNNER_TEMP/proj" --input tekst="Ala ma kota" --json
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" flow runs
+          DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" flow schedule "$RUNNER_TEMP/proj/licz.yaml" -i tekst=x --system all
           # Dodatek [mcp] też instaluje się z samych wheeli (na Windows z pywin32).
           WHL=$(ls dist/*.whl)
           "$BIN/python" -m pip install --only-binary=:all: "${WHL}[mcp]"

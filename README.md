@@ -213,17 +213,71 @@ echo "zadanie" | diy run -                  # zadanie ze standardowego wejścia
 
 Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane), nie może czytać ani zmieniać plików `.env` i nie uruchamia komend powłoki. Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
 
-Planowane w kolejnych etapach:
+#### Przepływy (działa od etapu 3)
 
-```bash
-diy new flow raport-dzienny                              # szkielet pliku przepływu
-diy run raport-dzienny.yaml --input data=2026-12-05      # przepływ z parametrami
-diy flow validate raport-dzienny.yaml                    # sprawdzenie bez uruchamiania
-diy flow schedule raport-dzienny.yaml                    # gotowy wpis crontab lub schtasks
-diy flow runs                                            # historia przebiegów
+Przepływ to plik YAML z parametrami i krokami. Kroki to wywołania narzędzi bez modelu (`tool`), zadania dla agenta (`agent`) albo funkcje Pythona (`python`). Wynik kroku jest dostępny dla kolejnych przez `${{ steps.<id>.output }}` (po polsku też `${{ kroki.<id>.wynik }}`), a parametry przez `${{ inputs.<nazwa> }}`.
+
+```yaml
+# .diy/flows/kursy.yaml
+name: kursy
+description: Kursy walut i krótki komentarz
+inputs:
+  waluty: {type: array, default: [EUR, USD]}
+  zapisz: {type: boolean, default: false}
+approve: [write_file]              # zgody dla pracy bez człowieka
+steps:
+  - id: kurs
+    tool: kurs_walut               # narzędzie z .diy/tools/ lub serwera MCP
+    for_each: ${{ inputs.waluty }} # pętla; element to item, numer to index
+    with: {waluta: "${{ item }}"}
+    retry: 2                       # ponów do 2 razy (z odstępem)
+  - id: komentarz
+    agent: default
+    read_only: true
+    prompt: "Skomentuj krótko kursy: ${{ steps.kurs.output }}"
+  - id: zapis
+    python: skrypty/zapis.py:zapisz        # funkcja Pythona, ścieżka względem pliku przepływu
+    when: ${{ inputs.zapisz }}             # warunek
+    with: {tekst: "${{ steps.komentarz.output }}"}
+    on_error: continue                     # albo krok (lub lista kroków) przy błędzie
+output: ${{ steps.komentarz.output }}
 ```
 
-Przy sukcesie kod wyjścia to 0, więc przepływ nadaje się do crona i Harmonogramu zadań.
+```bash
+diy new flow raport-dzienny                       # szkielet z przykładem (.diy/flows/)
+diy new flow raport --python                      # przepływ w Pythonie (funkcja z @flow)
+diy new flow raport --opis "Co rano podsumuj nowe pliki z dane/ do raport.md"  # pisze agent
+diy run kursy.yaml --input zapisz=tak             # uruchom plik z parametrami
+diy run kursy --input-file dane.json              # przepływ z .diy/flows po nazwie, parametry z JSON
+diy flow validate kursy                           # sprawdzenie bez uruchamiania
+diy flow show kursy --json                        # parametry jako schemat JSON
+diy flow list                                     # przepływy w .diy/flows i ~/.diy/flows
+diy flow runs                                     # historia przebiegów; diy flow runs <id> = szczegóły
+diy flow schedule kursy --at 7:30 --days pn,wt,sr,cz,pt   # wpis crontab albo schtasks
+diy flow schedule kursy --every 15m --system all          # oba warianty naraz
+```
+
+Przepływ działa bez człowieka: nic nie pyta w terminalu. Narzędzie lub operacja agenta, która w czacie czeka na zgodę (np. zapis pliku), musi mieć zgodę w pliku (`approve: [write_file]`, dla całego przepływu albo w kroku; działają wzorce `*`). Bez niej przebieg zatrzymuje się przed wykonaniem tej operacji z kodem 4 i podpowiedzią, co dopisać. Kody wyjścia przepływu: 0 sukces, 1 błąd kroku, 2 błąd w pliku, parametrach lub konfiguracji, 3 błąd dostawcy modelu, 4 brak zgody, 130 przerwanie.
+
+Każdy przebieg ma log w `~/.diy/runs/<data>-<przepływ>/run.json`: parametry, wejście, wynik, czas i liczbę prób każdego kroku, wywołania narzędzi agenta i wynik końcowy. Log zapisuje się po każdym kroku, więc po awarii widać, gdzie przebieg stanął.
+
+Przepływ w Pythonie, gdy potrzebujesz zwykłej logiki (pętle, warunki, własne funkcje). Toolkit uruchamia funkcję jako graf LangGraph, a każde wywołanie `ctx` jest krokiem w logu:
+
+```python
+from typing import Annotated
+from diy_agent_toolkit import flow
+
+
+@flow(approve=["write_file"])
+def raport(katalog: Annotated[str, "Katalog z plikami"] = "dane", *, ctx) -> str:
+    """Podsumowanie plików z katalogu."""
+    pliki = ctx.tool("lista_plikow", katalog=katalog)
+    if not pliki:
+        return "Brak plików."
+    return ctx.agent(f"Podsumuj pliki {pliki} i zapisz raport.md", retry=1)
+```
+
+Przepływy z `.diy/flows/` projektu są widoczne (po nazwie, w `diy flow list`), gdy katalog jest zaufany, bo mogą uruchamiać kod Pythona. Plik podany ścieżką uruchamia się zawsze. W cronie i Harmonogramie zadań klucze API trzymaj w `~/.diy/.env`.
 
 ### 6. Serwer MCP
 

@@ -1,4 +1,4 @@
-"""``diy new tool|skill|agent <nazwa>``: szkielet gotowy do edycji (F-14)."""
+"""``diy new tool|skill|agent|flow <nazwa>``: szkielet gotowy do edycji (F-14, F-58, F-59)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from diy_agent_toolkit.cli._common import guarded
 from diy_agent_toolkit.core.errors import ConfigError
 
 app = typer.Typer(
-    help="Utwórz szkielet własnego narzędzia, skilla albo agenta.",
+    help="Utwórz szkielet własnego narzędzia, skilla, agenta albo przepływu.",
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
@@ -207,3 +207,121 @@ def new_agent(
         steps.insert(0, "Ten plik zastępuje wbudowanego agenta default")
     _report(target, [path], steps)
     return 0
+
+
+@app.command(
+    "flow",
+    help="Przepływ (automatyzacja): plik YAML z przykładem, z --python funkcja @flow, "
+    "a z --opis pisze go agent-konstruktor.",
+    epilog='Przykład: diy new flow raport --opis "Co rano podsumuj nowe pliki z dane/ '
+    'do raport.md"',
+)
+@guarded
+def new_flow(
+    name: Annotated[str, typer.Argument(help="Nazwa, np. raport-dzienny (litery, cyfry, - i _).")],
+    python: Annotated[
+        bool, typer.Option("--python", help="Przepływ w Pythonie (funkcja z @flow).")
+    ] = False,
+    description: Annotated[
+        str | None,
+        typer.Option(
+            "--opis",
+            "--description",
+            help="Opis słowny: plik napisze agent-konstruktor (wymaga modelu).",
+        ),
+    ] = None,
+    profile_name: Annotated[
+        str | None, typer.Option("--profile", "-p", help="Profil modelu dla --opis.")
+    ] = None,
+    global_: GlobalOpt = False,
+    workspace: WorkspaceOpt = None,
+    force: ForceOpt = False,
+) -> int:
+    from diy_agent_toolkit.core.flows import FLOWS_DIR, NAME_RE
+
+    flow_name = name.lower().replace("_", "-") if not python else name.lower()
+    if not NAME_RE.match(flow_name):
+        raise ConfigError(
+            f"Zła nazwa przepływu {name!r}.",
+            hint="Użyj małych liter, cyfr, - i _, np. raport-dzienny.",
+        )
+    if python and description:
+        raise ConfigError("--opis tworzy przepływ YAML; nie łącz go z --python.")
+    target = _target(global_, workspace, FLOWS_DIR)
+    if python:
+        func = flow_name.replace("-", "_")
+        path = target.base / f"{func}.py"
+        shown = target.show(path)
+        _write({path: _render("flow.py.tmpl", name=flow_name, func=func, path=shown)}, force)
+        _trust_project(target)
+        steps = [
+            f"Zmień parametry i kroki w {shown}",
+            f"Sprawdź: {COMMAND_NAME} flow show {shown}",
+            f'Uruchom: {COMMAND_NAME} run {shown} --input temat="kot"',
+        ]
+        _report(target, [path], steps)
+        return 0
+    path = target.base / f"{flow_name}.yaml"
+    shown = target.show(path)
+    if description:
+        _write({path: _build_flow_text(flow_name, description, path, target, profile_name)}, force)
+        steps = [
+            f"Przejrzyj plik {shown} (napisał go model)",
+            f"Sprawdź: {COMMAND_NAME} flow validate {shown}",
+            f"Uruchom: {COMMAND_NAME} run {shown} --input ...",
+        ]
+    else:
+        _write({path: _render("flow.yaml.tmpl", name=flow_name, path=shown)}, force)
+        steps = [
+            f"Zmień parametry i kroki w {shown}",
+            f"Sprawdź bez uruchamiania: {COMMAND_NAME} flow validate {shown}",
+            f'Uruchom: {COMMAND_NAME} run {shown} --input temat="kot"',
+            f"Harmonogram (cron / Windows): {COMMAND_NAME} flow schedule {shown} --at 07:00",
+        ]
+    _trust_project(target)
+    _report(target, [path], steps)
+    return 0
+
+
+def _build_flow_text(
+    name: str, description: str, path: Path, target: Target, profile_name: str | None
+) -> str:
+    """Agent-konstruktor (F-59): model pisze plik, toolkit go sprawdza i odsyła błędy."""
+    import sys
+
+    from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core.flow_builder import build_flow
+    from diy_agent_toolkit.core.registry import load_registry
+
+    root = target.project
+    config.load_env_files(root)
+    settings = config.load_settings(root)
+    profile = settings.profile(profile_name)
+    registry = load_registry(root, settings)
+    model = providers.build_chat_model(profile, settings.network)
+
+    def progress(attempt: int, errors: list[str]) -> None:
+        if errors:
+            print(f"Próba {attempt}: {len(errors)} błędów, poprawiam…", file=sys.stderr)
+
+    print(f"Agent-konstruktor pisze przepływ (model {profile.model})…", file=sys.stderr)
+    try:
+        result = build_flow(
+            model, description, name=name, path=path, registry=registry, on_attempt=progress
+        )
+    except Exception as exc:
+        friendly = providers.describe_provider_error(exc, profile, settings.network)
+        if friendly is not None:
+            raise friendly from exc
+        raise
+    if not result.report.ok:
+        problems = "; ".join(result.report.errors[:5])
+        raise ConfigError(
+            f"Model nie napisał poprawnego przepływu po {result.attempts} próbach: {problems}",
+            hint="Doprecyzuj opis albo zacznij od szablonu: diy new flow <nazwa> (bez --opis).",
+        )
+    for warning in result.report.warnings:
+        print(f"Uwaga: {warning}", file=sys.stderr)
+    header = "# Przepływ napisany przez agenta-konstruktora na podstawie opisu:\n"
+    header += "".join(f"#   {line}\n" for line in description.strip().splitlines())
+    return header + result.text

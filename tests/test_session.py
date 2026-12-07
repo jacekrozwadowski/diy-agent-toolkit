@@ -247,3 +247,22 @@ def test_history_is_not_repeated_after_resume(store: ThreadStore, workspace: Pat
     second.resume({pending[0].interrupt_id: ["approve"]}, events.append)
     assert not [e for e in events if isinstance(e, ToolStarted)]
     assert [e.name for e in events if isinstance(e, ToolFinished)] == ["write_file"]
+
+
+def test_mentioned_image_reaches_model_through_read_file(
+    store: ThreadStore, workspace: Path
+) -> None:
+    (workspace / "dane").mkdir()
+    (workspace / "dane" / "ocr.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+    model = fake_model(tool_call("read_file", file_path="/dane/ocr.png"), "Widzę obraz.")
+    session = make_session(store, workspace, model)
+    events: list[Event] = []
+    session.send("Odczytaj @dane/ocr.png", events.append)
+
+    sent = str(session.history()[0].content)
+    assert 'read_file("/dane/ocr.png")' in sent
+    # Po wywołaniu read_file model dostaje obraz jako blok multimodalny, nie tekst.
+    last_prompt = model.prompts[-1]
+    tool_result = last_prompt[-1]
+    blocks = tool_result.content_blocks
+    assert any(b["type"] == "image" for b in blocks), blocks

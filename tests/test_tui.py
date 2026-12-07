@@ -378,3 +378,98 @@ def test_approval_buttons_visible_with_long_diff(
             assert (workspace / "dane.csv").read_text(encoding="utf-8") == content
 
     asyncio.run(main())
+
+
+# --- kopiowanie ---
+
+
+@pytest.fixture
+def copied(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Zamiast schowka systemowego zapisuje skopiowane teksty w liście."""
+    from diy_agent_toolkit.core import clipboard
+
+    result: list[str] = []
+
+    def fake_copy(text: str) -> bool:
+        result.append(text)
+        return True
+
+    monkeypatch.setattr(clipboard, "copy", fake_copy)
+    return result
+
+
+def test_copy_last_answer_and_conversation(
+    store: ThreadStore, workspace: Path, copied: list[str]
+) -> None:
+    model = fake_model("Pierwsza.", "Kod:\n\n```python\nprint(1)\n```\n")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "/copy")
+        assert copied == []
+        await type_and_send(app, pilot, "pytanie 1")
+        await pilot.press("ctrl+o")
+        await pilot.pause()
+        assert copied[-1] == "Pierwsza."
+        assert app.copied_to_system
+        await type_and_send(app, pilot, "pytanie 2")
+        await type_and_send(app, pilot, "/copy")
+        assert copied[-1].startswith("Kod:") and "print(1)" in copied[-1]
+        await type_and_send(app, pilot, "/copy kod")
+        assert copied[-1] == "print(1)"
+        await type_and_send(app, pilot, "/copy all")
+        whole = copied[-1]
+        assert whole.index("pytanie 1") < whole.index("Pierwsza.") < whole.index("pytanie 2")
+        assert "## Ty" in whole and "## Agent" in whole
+
+    run_app(app, scenario)
+
+
+def test_ctrl_c_copies_mouse_selection(
+    store: ThreadStore, workspace: Path, copied: list[str]
+) -> None:
+    from textual.selection import SELECT_ALL
+
+    model = fake_model("Odpowiedź do skopiowania.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "hej")
+        message = app.query_one(UserMessage)
+        app.screen.selections = {message: SELECT_ALL}
+        await pilot.press("ctrl+c")
+        await pilot.pause()
+        assert copied == ["> hej"]
+        assert not app.screen.selections
+        # Bez zaznaczenia Ctrl+C dalej czyści pole wpisu.
+        chat_input = app.query_one(ChatInput)
+        chat_input.insert("szkic")
+        chat_input.select_all()
+        await pilot.press("ctrl+c")
+        assert copied[-1] == "szkic"
+        chat_input.move_cursor((0, 0))
+        await pilot.press("ctrl+c")
+        assert chat_input.text == ""
+
+    run_app(app, scenario)
+
+
+def test_mouse_drag_selects_answer_text(
+    store: ThreadStore, workspace: Path, copied: list[str]
+) -> None:
+    model = fake_model("Zaznaczalny tekst odpowiedzi.")
+    app = ChatApp(factory(store, workspace, model))
+
+    async def scenario(pilot: Pilot[None]) -> None:
+        await type_and_send(app, pilot, "hej")
+        answer = app.query_one(Markdown)
+        region = answer.region
+        await pilot.mouse_down(offset=(region.x, region.y))
+        await pilot.hover(offset=(region.x + 20, region.y))
+        await pilot.mouse_up(offset=(region.x + 20, region.y))
+        await pilot.pause()
+        await pilot.press("ctrl+c")
+        await pilot.pause()
+        assert copied and copied[-1].startswith("Zaznaczalny")
+
+    run_app(app, scenario)

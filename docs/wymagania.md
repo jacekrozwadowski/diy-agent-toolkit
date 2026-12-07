@@ -15,7 +15,7 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-02 | Odpowiedzi strumieniowane na żywo, z renderowaniem Markdown i kolorowaniem kodu. | Musi |
 | F-03 | Widoczne kroki agenta: lista zadań (`write_todos`), wywołania narzędzi z argumentami i skróconym wynikiem. | Musi |
 | F-04 | Zatwierdzanie operacji ryzykownych (zapis pliku, komenda powłoki, własne narzędzia oznaczone jako ryzykowne): tak / nie / zawsze w tej sesji, z podglądem diffu. | Musi |
-| F-05 | Polecenia z ukośnikiem: `/help`, `/model`, `/tools`, `/agents`, `/new`, `/resume`, `/clear`, `/exit`. | Musi |
+| F-05 | Polecenia z ukośnikiem: `/help`, `/model`, `/tools`, `/agents`, `/new`, `/resume`, `/copy`, `/clear`, `/exit`. Kopiowanie zaznaczenia i odpowiedzi do schowka. | Musi |
 | F-06 | Historia wpisanych poleceń, wieloliniowe wejście, przerwanie odpowiedzi klawiszem Esc lub Ctrl+C. | Musi |
 | F-07 | Wskazywanie plików przez `@ścieżka` z podpowiedziami. | Powinien |
 | F-08 | Licznik tokenów i kosztu sesji (gdy dostawca podaje użycie). | Powinien |

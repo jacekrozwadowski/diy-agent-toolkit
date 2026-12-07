@@ -5,7 +5,9 @@ więc agent nie musi go najpierw czytać narzędziem. Zasady:
 
 - tylko pliki z katalogu roboczego (workspace); ``..`` i ścieżki spoza niego są pomijane,
 - nigdy pliki z sekretami (``.env``, ``.env.*``), tak jak w uprawnieniach agenta (N-20),
-- pliki binarne i zbyt duże są pomijane z czytelnym powodem,
+- obrazy i PDF-y nie są wklejane: wiadomość wskazuje je agentowi, a ten czyta je
+  narzędziem ``read_file`` (deepagents przekazuje modelowi ich zawartość),
+- inne pliki binarne i zbyt duże są pomijane z czytelnym powodem,
 - ``@katalog/`` dołącza listę plików w katalogu (bez ich treści),
 - ścieżkę ze spacjami ujmij w cudzysłów: ``@"moje notatki.md"``,
 - adresy e-mail (``jan@firma.pl``) nie są traktowane jako ścieżki.
@@ -52,6 +54,16 @@ SKIP_DIRS = frozenset(
 _MENTION = re.compile(r"""(?<![^\s(\[{,;"'`])@(?:"(?P<quoted>[^"\n]+)"|(?P<bare>[^\s"'`]+))""")
 _TRAILING = ".,;:!?)]}>"
 
+# Pliki, które ``read_file`` oddaje modelowi jako obraz lub dokument (nie jako tekst).
+MEDIA_KINDS = {
+    ".png": "obraz",
+    ".jpg": "obraz",
+    ".jpeg": "obraz",
+    ".gif": "obraz",
+    ".webp": "obraz",
+    ".pdf": "PDF",
+}
+
 
 ATTACHMENTS_MARKER = (
     "\n\n---\nPliki wskazane przez użytkownika (@ścieżka), stan z chwili wysłania:\n\n"
@@ -76,6 +88,8 @@ class Attachment:
     content: str
     size: int
     is_dir: bool = False
+    # „obraz” albo „PDF”: treści nie wklejamy, agent czyta plik narzędziem read_file.
+    media: str = ""
 
 
 @dataclass(frozen=True)
@@ -100,7 +114,12 @@ class Expanded:
         """Krótkie komunikaty dla użytkownika, po jednym na wzmiankę."""
         lines = []
         for item in self.attachments:
-            kind = "katalog" if item.is_dir else human_size(item.size)
+            if item.is_dir:
+                kind = "katalog"
+            elif item.media:
+                kind = f"{item.media}, {human_size(item.size)}; agent odczyta go przez read_file"
+            else:
+                kind = human_size(item.size)
             lines.append(f"Dołączono {item.path} ({kind})")
         for skipped in self.skipped:
             lines.append(f"Pominięto @{skipped.path}: {skipped.reason}")
@@ -181,6 +200,19 @@ def expand(text: str, workspace: Path) -> Expanded:
             listing = _dir_listing(workspace, path)
             result.attachments.append(Attachment(shown, listing, len(listing), is_dir=True))
             continue
+        media = MEDIA_KINDS.get(path.suffix.lower())
+        if media:
+            try:
+                size = path.stat().st_size
+            except OSError as exc:
+                result.skipped.append(Skipped(raw, f"nie da się odczytać ({exc.strerror or exc})"))
+                continue
+            note = (
+                f"{media.capitalize()} ({path.suffix.lower().lstrip('.')}, {human_size(size)}); "
+                f'treść nie jest wklejona. Odczytaj plik narzędziem read_file("{shown}").'
+            )
+            result.attachments.append(Attachment(shown, note, size, media=media))
+            continue
         try:
             size = path.stat().st_size
             if size > MAX_FILE_BYTES:
@@ -218,7 +250,8 @@ def expand(text: str, workspace: Path) -> Expanded:
         blocks = []
         for item in result.attachments:
             tag = "directory" if item.is_dir else "file"
-            blocks.append(f'<{tag} path="{item.path}">\n{item.content.rstrip()}\n</{tag}>')
+            kind = ' type="image"' if item.media == "obraz" else ' type="pdf"' if item.media else ""
+            blocks.append(f'<{tag} path="{item.path}"{kind}>\n{item.content.rstrip()}\n</{tag}>')
         result.text = text.rstrip() + ATTACHMENTS_MARKER + "\n\n".join(blocks)
     return result
 

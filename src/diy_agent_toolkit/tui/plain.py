@@ -15,6 +15,7 @@ from rich.markup import escape
 from rich.syntax import Syntax
 
 from diy_agent_toolkit import COMMAND_NAME
+from diy_agent_toolkit.core import clipboard
 from diy_agent_toolkit.core.mentions import strip_attachments
 from diy_agent_toolkit.core.session import (
     ApprovalRequest,
@@ -218,6 +219,14 @@ class PlainChat:
             con.print(escape(commands.help_text(commands.KEYS_PLAIN)))
         elif name == "/clear":
             con.clear()
+        elif name == "/copy":
+            text, label = commands.copy_payload(s.history(), arg)
+            if text is None:
+                con.print(escape(label))
+            elif clipboard.copy(text):
+                con.print(escape(commands.copied_note(label, text, system=True)))
+            else:
+                con.print("[red]Nie udało się skopiować do schowka (brak dostępu do schowka).[/]")
         elif name == "/agents":
             con.print(escape(commands.agents_text(s)))
         elif name == "/tools":

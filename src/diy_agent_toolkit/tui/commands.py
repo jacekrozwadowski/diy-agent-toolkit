@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.session import ChatSession
@@ -16,6 +18,7 @@ COMMANDS: dict[str, str] = {
     "/agents": "dostępni agenci",
     "/new": "nowa rozmowa",
     "/resume [id]": "wznów zapisaną rozmowę (bez id: lista)",
+    "/copy [all|kod]": "skopiuj ostatnią odpowiedź (all: całą rozmowę, kod: ostatni blok kodu)",
     "/clear": "wyczyść ekran (rozmowa zostaje)",
     "/exit": "zakończ",
 }
@@ -24,7 +27,13 @@ ALIASES = {"/quit": "/exit", "/q": "/exit", "/h": "/help", "/?": "/help"}
 
 KEYS_TUI = (
     "Enter wysyła · Shift+Enter, Ctrl+J lub \\ nowa linia · ↑↓ historia · "
-    "Esc przerywa · Ctrl+D wyjście"
+    "Esc przerywa · Ctrl+O kopiuje odpowiedź · Ctrl+D wyjście"
+)
+COPY_HELP_TUI = (
+    "Kopiowanie: zaznacz tekst myszą i naciśnij Ctrl+C. Ctrl+O lub /copy kopiuje ostatnią "
+    "odpowiedź, /copy all całą rozmowę.\n"
+    "Zaznaczanie przez terminal: przytrzymaj Shift i przeciągnij myszą (Windows Terminal: "
+    "potem Ctrl+Shift+C lub Enter)."
 )
 KEYS_PLAIN = (
     "Enter wysyła · \\ na końcu linii: kolejna linia · Ctrl+C przerywa odpowiedź · "
@@ -52,7 +61,7 @@ def known(name: str) -> bool:
     return any(key.split()[0] == name for key in COMMANDS)
 
 
-def help_text(keys: str) -> str:
+def help_text(keys: str, extra: str = "") -> str:
     width = max(len(k) for k in COMMANDS)
     lines = [f"{k.ljust(width)}  {v}" for k, v in COMMANDS.items()]
     lines += [
@@ -62,6 +71,8 @@ def help_text(keys: str) -> str:
         '@"ścieżka ze spacją" w cudzysłowie.',
         "Wiadomość zaczynająca się od // wysyła tekst z jednym /.",
     ]
+    if extra:
+        lines.append(extra)
     return "\n".join(lines)
 
 
@@ -124,3 +135,79 @@ def resolve_resume_arg(arg: str, threads: list[ThreadInfo]) -> str | None:
     if arg.isdigit() and 1 <= int(arg) <= len(threads):
         return threads[int(arg) - 1].id
     return None
+
+
+# --- /copy ---
+
+_CODE_BLOCK = re.compile(r"^(`{3,}|~{3,})[^\n]*\n(.*?)^\1[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def _answers(messages: Sequence[Any]) -> list[str]:
+    from langchain_core.messages import AIMessage
+
+    return [
+        str(m.text).strip() for m in messages if isinstance(m, AIMessage) and str(m.text).strip()
+    ]
+
+
+def last_answer(messages: Sequence[Any]) -> str | None:
+    answers = _answers(messages)
+    return answers[-1] if answers else None
+
+
+def last_code_block(messages: Sequence[Any]) -> str | None:
+    """Ostatni blok kodu (```…```) z odpowiedzi agenta, bez znaczników."""
+    for answer in reversed(_answers(messages)):
+        blocks = _CODE_BLOCK.findall(answer)
+        if blocks:
+            return str(blocks[-1][1]).rstrip("\n")
+    return None
+
+
+def transcript(messages: Sequence[Any]) -> str:
+    """Cała rozmowa jako Markdown: wiadomości, odpowiedzi i wywołane narzędzia."""
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from diy_agent_toolkit.core.mentions import strip_attachments
+    from diy_agent_toolkit.core.runner import ToolCall
+
+    parts: list[str] = []
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            parts.append(f"## Ty\n\n{strip_attachments(str(message.text)).strip()}")
+        elif isinstance(message, AIMessage):
+            lines = []
+            if str(message.text).strip():
+                lines.append(str(message.text).strip())
+            for call in message.tool_calls:
+                preview = ToolCall(call["name"], dict(call.get("args") or {})).preview()
+                lines.append(f"- narzędzie: `{preview}`")
+            if not lines:
+                continue
+            body = "\n\n".join(lines)
+            # Kolejne kroki agenta (narzędzia, odpowiedź) pod jednym nagłówkiem.
+            if parts and parts[-1].startswith("## Agent\n"):
+                parts[-1] += "\n\n" + body
+            else:
+                parts.append("## Agent\n\n" + body)
+    return "\n\n".join(parts) + ("\n" if parts else "")
+
+
+def copy_payload(messages: Sequence[Any], arg: str) -> tuple[str | None, str]:
+    """Tekst do skopiowania dla ``/copy [arg]`` i opis (albo komunikat, czemu nic)."""
+    what = arg.strip().lower()
+    if what in ("all", "wszystko", "całość", "calosc"):
+        whole = transcript(messages)
+        return (whole or None), ("cała rozmowa" if whole else "Rozmowa jest jeszcze pusta.")
+    if what in ("kod", "code"):
+        code = last_code_block(messages)
+        return code, ("ostatni blok kodu" if code else "W odpowiedziach nie ma bloku kodu.")
+    if what:
+        return None, "Użycie: /copy, /copy all albo /copy kod."
+    text = last_answer(messages)
+    return text, ("ostatnia odpowiedź" if text else "Nie ma jeszcze odpowiedzi agenta.")
+
+
+def copied_note(label: str, text: str, system: bool) -> str:
+    where = "do schowka" if system else "przez terminal (OSC 52)"
+    return f"Skopiowano {where}: {label}, znaki: {len(text)}."

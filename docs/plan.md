@@ -17,7 +17,7 @@ DIY Agent Toolkit to instalowany jednym poleceniem `pip install` pakiet w Python
 - Definiowanie własnych agentów i podagentów w pliku konfiguracyjnym, bez pisania kodu.
 - Generowanie szkieletu nowego narzędzia lub agenta poleceniem (scaffold), także z pomocą samego agenta.
 - Automatyzacje: pliki przepływów (YAML lub Python) łączące kroki stałe z krokami agenta, uruchamiane bez TUI, także z crona lub Harmonogramu zadań Windows.
-- Serwer MCP (`diy mcp`, stdio) wystawiający przepływy i narzędzia jako gotowe zadania dla Claude Desktop, VS Code i Cursora.
+- Serwer MCP (`diy mcp`: stdio, a także streamable HTTP po HTTPS z tokenem) wystawiający przepływy i narzędzia jako gotowe zadania dla Claude Desktop, VS Code i Cursora.
 - Wybór dostawcy modelu w konfiguracji (chmura lub model lokalny).
 
 **Poza zakresem 1.0:** interfejs webowy i desktopowy, praca wieloosobowa, hosting w chmurze, własny sklep z narzędziami, trenowanie modeli.
@@ -135,7 +135,8 @@ diy_agent_toolkit/
 | python-dotenv, tomli-w | obowiązkowa | Konfiguracja (odczyt TOML jest w Pythonie od 3.11) |
 | langchain-openai | obowiązkowa | Pierwszy dostawca: OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama) |
 | langchain-ollama | extra `[ollama]` | Modele lokalne |
-| langchain-mcp-adapters | extra `[mcp]` | Serwery MCP |
+| langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
+| cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
 | keyring | extra `[keyring]` | Klucze w systemowym magazynie haseł |
 | pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
 
@@ -150,7 +151,7 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 | Etap 0 · Fundament | ok. 1 tydzień | Repozytorium, pyproject, CI z testem wheeli na 3 systemach, szkielet polecenia diy | M0: instalacja z pliku .whl działa na Windows, macOS i Linux |
 | Etap 1 · Rdzeń agenta | ok. 2 tygodnie | Konfiguracja i profile, adapter dostawcy, fabryka agentów na create_deep_agent, diy run | M1: diy run wykonuje zadanie i używa narzędzi plikowych w workspace |
 | Etap 2 · Interfejs terminalowy | ok. 2–3 tygodnie | Czat w Textual, strumieniowanie, panel kroków i zadań, zatwierdzanie z diffem, polecenia / | M2: pełna rozmowa z agentem w TUI, zapis i wznawianie wątków |
-| Etap 3 · Własne narzędzia, automatyzacje i serwer MCP | ok. 4 tygodnie | Rejestr tools/ i skills/, MCP, agenci TOML, diy new, przepływy YAML z logiem, serwer diy mcp (stdio) | M3: własne narzędzie w 10 minut; przepływ działa z crona i jako narzędzie w kliencie MCP |
+| Etap 3 · Własne narzędzia, automatyzacje i serwer MCP | ok. 4 tygodnie | Rejestr tools/ i skills/, MCP, agenci TOML, diy new, przepływy YAML z logiem, serwer diy mcp (stdio oraz HTTPS z tokenem) | M3: własne narzędzie w 10 minut; przepływ działa z crona i jako narzędzie w kliencie MCP |
 | Etap 4 · Agent-konstruktor i bezpieczeństwo | ok. 2 tygodnie | Agent piszący narzędzia z opisu, uprawnienia, lista dozwolonych komend, dziennik, drugi dostawca | M4: agent tworzy i testuje działające narzędzie na podstawie opisu słownego |
 | Etap 5 · Wydanie 1.0 | ok. 1–2 tygodnie | Dokumentacja PL i EN, samouczek, diy doctor, testy na modelu lokalnym, publikacja wheela | M5: wydanie 1.0 spełnia wszystkie wymagania z priorytetem Musi |
 

@@ -73,6 +73,7 @@ Toolkit wystawia swoje przepływy i narzędzia jako lokalny serwer MCP, więc mo
 | F-64 | Zatwierdzanie wywołań odbywa się po stronie klienta MCP; dopytanie użytkownika w trakcie zadania przez MCP elicitation. | Musi |
 | F-65 | Postęp długich zadań przekazywany przez powiadomienia o postępie MCP. | Powinien |
 | F-66 | `diy mcp config <klient>` wypisuje gotowy fragment konfiguracji dla Claude Desktop, VS Code i Cursora. | Powinien |
+| F-67 | `diy mcp --http` uruchamia serwer także na transporcie streamable HTTP: tylko po HTTPS i z tokenem (`Authorization: Bearer`), domyślnie nasłuch na `127.0.0.1`. Certyfikat tworzy toolkit (lokalne CA + certyfikat serwera, bez zewnętrznych programów) albo użytkownik podaje własny certyfikat i klucz (np. firmowy). Token trzymany w `~/.diy/.env`, nie w plikach TOML. | Musi |
 
 ## 4. Wymagania niefunkcjonalne i ograniczenia instalacyjne
 
@@ -108,6 +109,7 @@ Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolki
 | N-21 | Brak telemetrii domyślnie. LangSmith wyłączony, chyba że użytkownik go włączy. |
 | N-22 | Przy modelu lokalnym żadne dane nie opuszczają komputera. |
 | N-23 | Narzędzia z `tools/` to kod uruchamiany z pełnymi prawami użytkownika; dokumentacja i ostrzeżenie przy pierwszym wczytaniu obcego katalogu. |
+| N-24 | Serwer MCP po HTTP nie przyjmuje żądań bez poprawnego tokenu ani połączeń bez TLS; ustawienia sieci (adres, port, certyfikat) pochodzą tylko z konfiguracji użytkownika, nie z plików projektu. |
 
 **Użyteczność i utrzymanie**
 

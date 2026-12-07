@@ -489,6 +489,21 @@ def test_certificate_covers_hosts_and_is_reused() -> None:
     assert context.cert_store_stats()["x509_ca"] == 1
 
 
+def test_certificate_with_long_hostname(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Runner macOS w CI ma nazwę dłuższą niż limit 64 znaków Common Name.
+    long_name = "lvl04-dm357-5be07c84-0d2a-450d-a149-b9170ce9d2ac-7AC1BAB40B0B.local"
+    monkeypatch.setattr(tls.socket, "gethostname", lambda: long_name)
+    files = tls.ensure_certs()
+    assert long_name.lower() in tls.cert_hosts(tls.load_cert(files.cert))
+    assert files.ca is not None
+    from cryptography.x509.oid import NameOID
+
+    ca = tls.load_cert(files.ca)
+    common_name = str(ca.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value)
+    assert len(common_name.encode()) <= 64
+    assert common_name.startswith("DIY Agent Toolkit local CA (lvl04")
+
+
 def test_user_cert_requires_key(tmp_path: Path) -> None:
     files = tls.generate([], tmp_path / "c")
     with pytest.raises(ConfigError):

@@ -144,6 +144,20 @@ def _write_private(path: Path, data: bytes) -> None:
         path.chmod(0o600)
 
 
+CN_MAX = 64  # limit długości Common Name w X.509
+
+
+def _common_name(machine: str) -> str:
+    """Nazwa CA z nazwą komputera, przycięta do 64 znaków (długie nazwy np. na macOS w CI)."""
+    name = f"DIY Agent Toolkit local CA ({machine})"
+    if len(name.encode()) <= CN_MAX:
+        return name
+    prefix, suffix = "DIY Agent Toolkit local CA (", "…)"
+    room = CN_MAX - len(prefix.encode()) - len(suffix.encode())
+    short = machine.encode()[:room].decode(errors="ignore")
+    return prefix + short + suffix
+
+
 def generate(hosts: Iterable[str] = (), directory: Path | None = None) -> CertFiles:
     """Nowe CA i certyfikat serwera w ``~/.diy/mcp/`` (stare pliki są zastępowane)."""
     from cryptography import x509
@@ -160,7 +174,7 @@ def generate(hosts: Iterable[str] = (), directory: Path | None = None) -> CertFi
     ca_name = x509.Name(
         [
             x509.NameAttribute(NameOID.ORGANIZATION_NAME, "DIY Agent Toolkit"),
-            x509.NameAttribute(NameOID.COMMON_NAME, f"DIY Agent Toolkit local CA ({machine})"),
+            x509.NameAttribute(NameOID.COMMON_NAME, _common_name(machine)),
         ]
     )
     ca_cert = (
@@ -195,7 +209,7 @@ def generate(hosts: Iterable[str] = (), directory: Path | None = None) -> CertFi
     key = ec.generate_private_key(ec.SECP256R1())
     cert = (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])]))
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0][:CN_MAX])]))
         .issuer_name(ca_name)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())

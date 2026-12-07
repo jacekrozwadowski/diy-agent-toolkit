@@ -1,0 +1,32 @@
+"""Przepływ w Pythonie: $name.
+
+Uruchom:  diy run $path --input temat="kot"
+Sprawdź:  diy flow show $path
+
+Parametry funkcji to parametry wejściowe przepływu (typy i wartości domyślne z sygnatury).
+Kroki przez ctx (zapisywane w logu przebiegu, diy flow runs):
+  ctx.tool("nazwa", arg=...)         narzędzie z rejestru, bez modelu
+  ctx.agent("zadanie", agent=...)    zadanie dla agenta
+  ctx.step("nazwa", funkcja, ...)    dowolna funkcja jako krok
+"""
+
+from typing import Annotated
+
+from diy_agent_toolkit import flow
+
+
+@flow(approve=["write_file"])
+def $func(
+    temat: Annotated[str, "O czym ma być notatka"],
+    zdania: int = 3,
+    *,
+    ctx,
+) -> str:
+    """Pisze krótką notatkę i zapisuje ją do pliku."""
+    tekst = ctx.agent(f"Napisz {zdania} zdania o: {temat}. Odpowiedz samym tekstem.", retry=1)
+    if not tekst.strip():
+        return "Agent nie zwrócił tekstu."
+    sciezka = ctx.agent(
+        f"Zapisz poniższy tekst do pliku notatki/{temat}.md i odpowiedz samą ścieżką.\n{tekst}"
+    )
+    return sciezka

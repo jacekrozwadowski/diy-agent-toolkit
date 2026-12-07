@@ -28,6 +28,8 @@ dependencies = [
     # Zapis rozmów w SQLite (F-21); SQLite jest wbudowany w Pythona.
     "langgraph-checkpoint-sqlite>=3.1,<4",
     "python-dotenv>=1.0,<2",
+    # Pliki przepływów (F-50) i nagłówki skilli. Gotowe wheele na wszystkie systemy.
+    "pyyaml>=6.0,<7",
     # Pełnoekranowy czat (F-01). Czysty Python, przynosi też Rich.
     "textual>=8.2,<9",
     "tomli-w>=1.0,<2",

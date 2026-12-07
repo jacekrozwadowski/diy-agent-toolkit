@@ -5,7 +5,7 @@ __version__ = "0.1.0.dev0"
 # Robocza nazwa polecenia. Musi być zgodna z kluczem w [project.scripts] w pyproject.toml.
 COMMAND_NAME = "diy"
 
-__all__ = ["COMMAND_NAME", "__version__", "tool"]
+__all__ = ["COMMAND_NAME", "__version__", "flow", "tool"]
 
 
 def __getattr__(name: str) -> object:
@@ -15,4 +15,8 @@ def __getattr__(name: str) -> object:
         from diy_agent_toolkit.sdk import tool
 
         return tool
+    if name == "flow":
+        from diy_agent_toolkit.core.flows import flow
+
+        return flow
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

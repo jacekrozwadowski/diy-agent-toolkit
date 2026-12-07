@@ -1,0 +1,810 @@
+"""Wykonanie przepływu bez człowieka (F-51, F-53, F-55, F-57).
+
+Kody wyjścia (``FlowRun.exit_code``):
+
+- 0: sukces,
+- 1: krok zakończył się błędem,
+- 2: błąd w pliku przepływu, parametrach lub wyrażeniu,
+- 3: problem z dostawcą modelu (klucz, sieć, proxy),
+- 4: krok potrzebował zgody, której plik przepływu nie daje (``approve``),
+- 130: przerwano (Ctrl+C).
+
+Silnik nigdy nie pyta w terminalu. Każdy przebieg ma log w ``~/.diy/runs/`` (F-57).
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import importlib
+import json
+import re
+import sys
+import time
+import uuid
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from diy_agent_toolkit.core import expr, runs
+from diy_agent_toolkit.core.errors import ConfigError, DiyError
+from diy_agent_toolkit.core.flows import (
+    CTX_INPUTS,
+    CTX_STEPS,
+    ERROR_NAME,
+    Flow,
+    Retry,
+    Step,
+    load_python_module,
+)
+
+if TYPE_CHECKING:
+    from diy_agent_toolkit.core.config import Profile, Settings
+    from diy_agent_toolkit.core.registry import Registry
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_CONFIG = 2
+EXIT_PROVIDER = 3
+EXIT_APPROVAL = 4
+EXIT_CANCELLED = 130
+
+# Narzędzia plikowe agenta, które w trybie tylko do odczytu i tak są zablokowane.
+_WRITE_TOOLS = ("write_file", "edit_file")
+MAX_PREVIEW = 120
+
+
+class ApprovalRequired(DiyError):
+    """Krok chciał zrobić coś, na co plik przepływu nie daje zgody (F-55)."""
+
+    exit_code = EXIT_APPROVAL
+
+
+class StepFailed(DiyError):
+    """Krok zakończył się błędem (po wszystkich ponowieniach)."""
+
+    def __init__(
+        self, step_id: str, message: str, *, exit_code: int = EXIT_FAILED, hint: str | None = None
+    ) -> None:
+        super().__init__(f"Krok {step_id}: {message}", hint=hint)
+        self.step_id = step_id
+        self.reason = message
+        self.exit_code = exit_code
+
+
+@dataclass(frozen=True)
+class FlowEvent:
+    """Zdarzenie przebiegu do pokazania na żywo (CLI) albo jako postęp MCP (etap 3c).
+
+    Rodzaje: ``start``, ``step``, ``done``, ``skip``, ``fail``, ``retry``, ``tool_call``,
+    ``continue``, ``end``.
+    """
+
+    kind: str
+    step: str | None = None
+    text: str = ""
+    data: Mapping[str, Any] = field(default_factory=dict)
+
+
+EventCallback = Callable[[FlowEvent], None]
+ModelFactory = Callable[["Profile"], Any]
+
+
+@dataclass
+class FlowRun:
+    """Wynik przebiegu: status, wynik końcowy, błąd i ścieżka do logu."""
+
+    id: str
+    flow: str
+    status: str
+    output: Any = None
+    error: str | None = None
+    hint: str | None = None
+    exit_code: int = EXIT_OK
+    log_dir: Path | None = None
+    data: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "ok"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "id": self.id,
+            "flow": self.flow,
+            "status": self.status,
+            "output": self.output,
+            "error": self.error,
+            "exit_code": self.exit_code,
+            "log": str(self.log_dir / runs.RUN_FILE) if self.log_dir else None,
+            "steps": self.data.get("steps", []),
+        }
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _preview(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    text = " ".join(str(text).split())
+    return text if len(text) <= MAX_PREVIEW else text[: MAX_PREVIEW - 1] + "…"
+
+
+def _approved(name: str, patterns: Iterable[str]) -> bool:
+    return any(fnmatch.fnmatchcase(name, p) for p in patterns)
+
+
+_FENCE = re.compile(r"^```[a-zA-Z0-9_-]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
+
+
+def parse_json_output(text: Any) -> Any:
+    """``format: json``: odpowiedź agenta (także w bloku ```json) zamieniona na dane."""
+    if not isinstance(text, str):
+        return text
+    body = text.strip()
+    fenced = _FENCE.match(body)
+    if fenced:
+        body = fenced.group(1).strip()
+    try:
+        return json.loads(body)
+    except ValueError:
+        start = min((i for i in (body.find("{"), body.find("[")) if i >= 0), default=-1)
+        if start >= 0:
+            try:
+                return json.JSONDecoder().raw_decode(body[start:])[0]
+            except ValueError:
+                pass
+    raise ValueError("odpowiedź nie jest poprawnym JSON-em (format: json)")
+
+
+def _as_list(value: Any, step_id: str) -> list[Any]:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, tuple):
+        return list(value)
+    if isinstance(value, dict):
+        return [{"key": k, "value": v} for k, v in value.items()]
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, list):
+                return parsed
+        return [line.strip() for line in text.splitlines() if line.strip()]
+    if value is None:
+        return []
+    raise StepFailed(
+        step_id, f"for_each wymaga listy, a dostał {type(value).__name__}.", exit_code=EXIT_CONFIG
+    )
+
+
+class FlowEngine:
+    """Wykonuje przepływy w jednym workspace z jednym rejestrem narzędzi."""
+
+    def __init__(
+        self,
+        *,
+        workspace: Path,
+        settings: Settings,
+        registry: Registry,
+        model_factory: ModelFactory | None = None,
+        on_event: EventCallback | None = None,
+        profile: str | None = None,
+        model: str | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        log: bool = True,
+    ) -> None:
+        self.workspace = workspace.resolve()
+        self.settings = settings
+        self.registry = registry
+        self._model_factory = model_factory
+        self._on_event = on_event
+        self.profile = profile
+        self.model = model
+        self._sleep = sleep
+        self._log = log
+        self._models: dict[tuple[str, str | None], Any] = {}
+        self._modules: dict[str, Any] = {}
+        # Stan bieżącego przebiegu.
+        self._flow: Flow | None = None
+        self._data: dict[str, Any] = {}
+        self._dir: Path | None = None
+
+    # --- zdarzenia i log ---
+
+    def emit(self, kind: str, step: str | None = None, text: str = "", **data: Any) -> None:
+        if self._on_event is not None:
+            self._on_event(FlowEvent(kind=kind, step=step, text=text, data=data))
+
+    def _save(self) -> None:
+        if self._dir is not None:
+            runs.write_run(self._dir, self._data)
+
+    def _new_record(self, step: Step, **extra: Any) -> dict[str, Any]:
+        record: dict[str, Any] = {
+            "id": step.id,
+            "type": step.kind,
+            "target": step.target,
+            "status": "running",
+            "started": _now().isoformat(timespec="seconds"),
+            **extra,
+        }
+        self._data.setdefault("steps", []).append(record)
+        self._save()
+        return record
+
+    # --- przebieg ---
+
+    def run(self, flow: Flow, inputs: Mapping[str, Any] | None = None) -> FlowRun:
+        """Uruchamia przepływ. Błąd parametrów to ``ConfigError`` (przed zapisem logu);
+        błędy kroków trafiają do ``FlowRun`` (status, kod wyjścia, log)."""
+        values = flow.prepare_inputs(inputs or {})
+        started = _now()
+        clock = time.monotonic()
+        self._flow = flow
+        self._dir = runs.new_run_dir(flow.name, started) if self._log else None
+        run_id = self._dir.name if self._dir else f"{started:%Y%m%d-%H%M%S}-{flow.name}"
+        self._data = {
+            "id": run_id,
+            "flow": flow.name,
+            "file": str(flow.path),
+            "kind": flow.kind,
+            "workspace": str(self.workspace),
+            "inputs": values,
+            "status": "running",
+            "started": started.isoformat(timespec="seconds"),
+            "steps": [],
+        }
+        self._save()
+        self.emit("start", text=flow.name, run_id=run_id, inputs=values)
+        result = FlowRun(id=run_id, flow=flow.name, status="running", log_dir=self._dir)
+        try:
+            if flow.func is not None:
+                result.output = self._run_python_flow(flow, values)
+            else:
+                result.output = self._run_yaml(flow, values)
+            result.status = "ok"
+        except ApprovalRequired as exc:
+            result.status, result.error, result.hint = "approval", exc.message, exc.hint
+            result.exit_code = EXIT_APPROVAL
+        except DiyError as exc:
+            result.status, result.error, result.hint = "error", exc.message, exc.hint
+            result.exit_code = exc.exit_code
+        except KeyboardInterrupt:
+            result.status, result.error = "cancelled", "Przerwano (Ctrl+C)."
+            result.exit_code = EXIT_CANCELLED
+            self._finish(result, clock)
+            raise
+        except Exception as exc:
+            result.status = "error"
+            result.error = f"{type(exc).__name__}: {exc}"
+            result.exit_code = EXIT_FAILED
+        self._finish(result, clock)
+        return result
+
+    def _finish(self, result: FlowRun, clock: float) -> None:
+        self._data.update(
+            status=result.status,
+            output=result.output,
+            error=result.error,
+            hint=result.hint,
+            exit_code=result.exit_code,
+            finished=_now().isoformat(timespec="seconds"),
+            duration_s=round(time.monotonic() - clock, 3),
+        )
+        for record in self._data.get("steps", []):
+            if record.get("status") == "running":
+                record["status"] = result.status if result.status != "ok" else "error"
+        self._save()
+        result.data = self._data
+        self.emit(
+            "end",
+            text=result.status,
+            status=result.status,
+            exit_code=result.exit_code,
+            duration_s=self._data["duration_s"],
+        )
+
+    # --- YAML ---
+
+    def _context(self, values: Mapping[str, Any]) -> dict[str, Any]:
+        steps: dict[str, Any] = {}
+        ctx: dict[str, Any] = {}
+        for name in CTX_INPUTS:
+            ctx[name] = dict(values)
+        for name in CTX_STEPS:
+            ctx[name] = steps
+        return ctx
+
+    def _run_yaml(self, flow: Flow, values: Mapping[str, Any]) -> Any:
+        ctx = self._context(values)
+        steps: dict[str, Any] = ctx[CTX_STEPS[0]]
+        last: Any = None
+        for step in flow.steps:
+            try:
+                status, output, attempts = self._exec_step(step, ctx)
+            except (StepFailed, ApprovalRequired, expr.ExprError) as exc:
+                message = getattr(exc, "reason", None) or exc.message
+                steps[step.id] = _result(None, "error", message, 0)
+                error_ctx = {"step": step.id, "message": message, "type": type(exc).__name__}
+                if step.on_error == "continue" and not isinstance(exc, ApprovalRequired):
+                    self.emit("continue", step.id, message)
+                    continue
+                self._run_handlers(step.handlers, ctx, error_ctx, step.id)
+                self._run_handlers(flow.handlers, ctx, error_ctx, None)
+                if isinstance(exc, expr.ExprError):
+                    raise StepFailed(
+                        step.id, exc.message, exit_code=EXIT_CONFIG, hint=exc.hint
+                    ) from exc
+                raise
+            steps[step.id] = _result(output, status, None, attempts)
+            if status != "skipped":
+                last = output
+        if flow.output is not None:
+            return expr.render(flow.output, ctx)
+        return last
+
+    def _run_handlers(
+        self,
+        handlers: Iterable[Step],
+        ctx: dict[str, Any],
+        error: dict[str, Any],
+        parent: str | None,
+    ) -> None:
+        local = {**ctx, ERROR_NAME: error}
+        for handler in handlers:
+            try:
+                status, output, attempts = self._exec_step(
+                    handler, local, handler_for=parent or "flow"
+                )
+                ctx[CTX_STEPS[0]].setdefault(handler.id, _result(output, status, None, attempts))
+            except DiyError as exc:
+                # Błąd w obsłudze błędu nie przykrywa pierwotnego błędu.
+                self.emit("fail", handler.id, exc.message)
+
+    def _exec_step(
+        self, step: Step, ctx: Mapping[str, Any], *, handler_for: str | None = None
+    ) -> tuple[str, Any, int]:
+        extra = {"handler_for": handler_for} if handler_for else {}
+        record = self._new_record(step, **extra)
+        clock = time.monotonic()
+        self.emit("step", step.id, step.label(), step_type=step.kind, target=step.target)
+        try:
+            if step.for_each is not None:
+                items = _as_list(expr.render(step.for_each, ctx), step.id)
+                outputs = []
+                attempts = 0
+                record["items"] = len(items)
+                for index, item in enumerate(items):
+                    local = {**ctx, "item": item, "element": item, "index": index}
+                    if step.when is not None and not expr.condition(step.when, local):
+                        continue
+                    output, used = self._attempts(step, local, record)
+                    attempts += used
+                    outputs.append(output)
+                status, output = "ok", outputs
+            elif step.when is not None and not expr.condition(step.when, ctx):
+                status, output, attempts = "skipped", None, 0
+            else:
+                output, attempts = self._attempts(step, ctx, record)
+                status = "ok"
+        except (StepFailed, ApprovalRequired, expr.ExprError) as exc:
+            record.update(
+                status="approval" if isinstance(exc, ApprovalRequired) else "error",
+                error=getattr(exc, "reason", None) or exc.message,
+                duration_s=round(time.monotonic() - clock, 3),
+            )
+            self._save()
+            self.emit("fail", step.id, record["error"])
+            raise
+        record.update(
+            status=status,
+            output=output,
+            attempts=attempts,
+            duration_s=round(time.monotonic() - clock, 3),
+        )
+        self._save()
+        if status == "skipped":
+            self.emit("skip", step.id, "warunek when niespełniony")
+        else:
+            self.emit("done", step.id, _preview(output), duration_s=record["duration_s"])
+        return status, output, attempts
+
+    def _attempts(
+        self, step: Step, ctx: Mapping[str, Any], record: dict[str, Any], *, raw: bool = False
+    ) -> tuple[Any, int]:
+        total = step.retry.retries + 1
+        for attempt in range(1, total + 1):
+            try:
+                return self._call(step, ctx, record, raw=raw), attempt
+            except (ApprovalRequired, expr.ExprError, KeyboardInterrupt):
+                raise
+            except Exception as exc:
+                message = _describe(exc)
+                exit_code = exc.exit_code if isinstance(exc, DiyError) else EXIT_FAILED
+                hint = exc.hint if isinstance(exc, DiyError) else None
+                record.setdefault("errors", []).append(message)
+                if attempt >= total or exit_code == EXIT_CONFIG:
+                    raise StepFailed(step.id, message, exit_code=exit_code, hint=hint) from exc
+                delay = step.retry.delay * (2 ** (attempt - 1))
+                self.emit("retry", step.id, message, attempt=attempt + 1, of=total, delay=delay)
+                self._sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _call(
+        self, step: Step, ctx: Mapping[str, Any], record: dict[str, Any], *, raw: bool = False
+    ) -> Any:
+        args = dict(step.with_) if raw else expr.render(dict(step.with_), ctx)
+        if step.kind == "tool":
+            record["input"] = args
+            output = self._call_tool(step, args)
+        elif step.kind == "python":
+            record["input"] = args
+            func = step.func if step.func is not None else self._python_func(step.target)
+            output = func(**args)
+        else:
+            prompt = step.prompt or ""
+            if not raw:
+                prompt = expr.render(prompt, ctx)
+                if not isinstance(prompt, str):
+                    prompt = json.dumps(prompt, ensure_ascii=False, default=str)
+            record["input"] = prompt
+            output = self._run_agent(step, prompt, record)
+        if step.format == "json":
+            output = parse_json_output(output)
+        return output
+
+    # --- typy kroków ---
+
+    def _approvals(self, step: Step) -> tuple[str, ...]:
+        flow_approve = self._flow.approve if self._flow is not None else ()
+        return (*flow_approve, *step.approve)
+
+    def _call_tool(self, step: Step, args: dict[str, Any]) -> Any:
+        entry = self.registry.tool(step.target)
+        if entry.risky and not _approved(entry.name, self._approvals(step)):
+            raise ApprovalRequired(
+                f"Krok {step.id}: narzędzie {entry.name} wymaga zgody, a przepływ jej nie daje. "
+                "Przebieg przerwany bez wykonania narzędzia.",
+                hint=f"Dodaj w pliku przepływu: approve: [{entry.name}] "
+                "(dla całego przepływu albo tylko w tym kroku).",
+            )
+        return self.registry.invoke(entry.name, args)
+
+    def _python_func(self, target: str) -> Callable[..., Any]:
+        module_ref, _, func_name = target.rpartition(":")
+        if module_ref.endswith(".py"):
+            path = Path(module_ref)
+            if not path.is_absolute():
+                base = self._flow.base_dir if self._flow is not None else self.workspace
+                path = base / path
+            key = str(path.resolve())
+            if key not in self._modules:
+                if not path.is_file():
+                    raise ConfigError(f"Nie ma pliku {path} (krok python).")
+                name = "diy_flow_steps." + re.sub(r"\W", "_", key)
+                self._modules[key] = load_python_module(path, name)
+            module = self._modules[key]
+        else:
+            folder = str(self._flow.base_dir) if self._flow is not None else ""
+            added = bool(folder) and folder not in sys.path
+            if added:
+                sys.path.insert(0, folder)
+            try:
+                module = importlib.import_module(module_ref)
+            except ImportError as exc:
+                raise ConfigError(f"Nie da się zaimportować {module_ref!r}: {exc}.") from None
+            finally:
+                if added and folder in sys.path:
+                    sys.path.remove(folder)
+        func = getattr(module, func_name, None)
+        if not callable(func):
+            raise ConfigError(f"W {module_ref} nie ma funkcji {func_name!r}.")
+        return func  # type: ignore[no-any-return]
+
+    def _chat_model(self, profile: Profile) -> Any:
+        key = (profile.name, profile.model)
+        if key not in self._models:
+            if self._model_factory is not None:
+                self._models[key] = self._model_factory(profile)
+            else:
+                from diy_agent_toolkit.core import providers
+
+                self._models[key] = providers.build_chat_model(profile, self.settings.network)
+        return self._models[key]
+
+    def _run_agent(self, step: Step, prompt: str, record: dict[str, Any]) -> Any:
+        from diy_agent_toolkit.core import providers
+        from diy_agent_toolkit.core.builder import pick_profile, resolve
+        from diy_agent_toolkit.core.factory import build_agent
+        from diy_agent_toolkit.core.runner import ToolCall, run_task
+
+        resolved = resolve(self.registry, step.target)
+        if step.tools is not None:
+            resolved = replace(resolved, tools=tuple(self.registry.select_tools(step.tools)))
+        if step.skills is not None:
+            resolved = replace(resolved, skills=tuple(self.registry.select_skills(step.skills)))
+        flow = self._flow
+        profile = pick_profile(
+            self.settings,
+            resolved.definition,
+            step.profile or self.profile or (flow.profile if flow else None),
+            step.model or self.model or (flow.model if flow else None),
+        )
+        options = resolved.options(
+            self.workspace,
+            settings=self.settings,
+            model_factory=self._chat_model,
+            read_only=step.read_only,
+        )
+        patterns = self._approvals(step)
+        need = [t for t in resolved.approval_tools() if not _approved(t, patterns)]
+        if options.read_only:
+            need = [t for t in need if t not in _WRITE_TOOLS]
+        granted = [t for t in resolved.approval_tools() if t not in need]
+        if options.read_only:
+            granted = [t for t in granted if t not in _WRITE_TOOLS]
+        options = replace(
+            options,
+            approval_tools=tuple(need),
+            system_prompt=options.system_prompt + flow_prompt(granted),
+        )
+        checkpointer = None
+        if need:
+            from langgraph.checkpoint.memory import InMemorySaver
+
+            checkpointer = InMemorySaver()
+        record.update(agent=resolved.name, profile=profile.name, model=profile.model)
+        calls: list[dict[str, Any]] = record.setdefault("tool_calls", [])
+
+        def on_call(call: ToolCall) -> None:
+            calls.append({"name": call.name, "args": call.args})
+            self._save()
+            self.emit("tool_call", step.id, call.preview(), name=call.name)
+
+        try:
+            agent = build_agent(self._chat_model(profile), options, checkpointer=checkpointer)
+            result = run_task(
+                agent, prompt, on_step=on_call, thread_id=uuid.uuid4().hex if checkpointer else None
+            )
+        except DiyError:
+            raise
+        except Exception as exc:
+            friendly = providers.describe_provider_error(exc, profile, self.settings.network)
+            if friendly is not None:
+                raise friendly from exc
+            raise
+        if result.usage:
+            usage = record.setdefault("usage", {})
+            for key, value in result.usage.items():
+                usage[key] = usage.get(key, 0) + value
+        if result.pending:
+            names = sorted({c.name for c in result.pending})
+            first = result.pending[0].preview()
+            raise ApprovalRequired(
+                f"Krok {step.id}: agent chciał wykonać {first}, a przepływ nie daje zgody "
+                f"na {', '.join(names)}. Przebieg przerwany bez wykonania tej operacji.",
+                hint=f"Dodaj w pliku przepływu: approve: [{', '.join(names)}] "
+                "albo ustaw read_only: true, jeśli krok ma tylko czytać.",
+            )
+        return result.output
+
+    # --- przepływ w Pythonie (F-52) ---
+
+    def _run_python_flow(self, flow: Flow, values: Mapping[str, Any]) -> Any:
+        """Funkcja ``@flow`` uruchomiona jako graf LangGraph (API funkcyjne: entrypoint
+        i task). Każde wywołanie ``ctx.tool``/``ctx.agent``/``ctx.step`` to zadanie grafu
+        i krok w logu."""
+        import inspect
+
+        from langgraph.func import entrypoint
+
+        assert flow.func is not None
+        context = FlowContext(self, values)
+        params = inspect.signature(flow.func).parameters
+        func = flow.func
+
+        @entrypoint()
+        def graph(inputs: dict[str, Any]) -> Any:
+            kwargs = dict(inputs)
+            if "ctx" in params:
+                kwargs["ctx"] = context
+            return func(**kwargs)
+
+        try:
+            return graph.invoke(dict(values))
+        except (DiyError, KeyboardInterrupt):
+            raise
+        except Exception as exc:
+            raise StepFailed(context.current or flow.name, _describe(exc)) from exc
+
+
+def flow_prompt(granted: Iterable[str]) -> str:
+    """Dopisek do promptu agenta w kroku przepływu (F-55): nie ma człowieka do pytania.
+
+    Bez niego agent (albo skill) prosi o potwierdzenie przed operacją, której zgoda jest
+    już w pliku przepływu, i kończy krok pytaniem, na które nikt nie odpowie.
+    """
+    lines = [
+        "",
+        "TRYB AUTOMATYCZNY: wykonujesz krok przepływu uruchomionego bez człowieka "
+        "(np. z harmonogramu). Nikt nie odpowie na pytania ani nie potwierdzi operacji.",
+        "- Nie pytaj o zgodę ani potwierdzenie i nie kończ odpowiedzi pytaniem. "
+        "Wykonaj zadanie do końca, a w odpowiedzi opisz, co zrobiłeś.",
+        "- Instrukcje (także w skillach), które każą poczekać na potwierdzenie użytkownika, "
+        "uznaj za spełnione dla operacji, na które przepływ daje zgodę.",
+    ]
+    granted = list(dict.fromkeys(granted))
+    if granted:
+        lines.append(
+            "- Przepływ zatwierdził z góry narzędzia: " + ", ".join(granted) + ". "
+            "Używaj ich bez pytania, gdy zadanie tego wymaga."
+        )
+    # Celowo nie podajemy listy narzędzi bez zgody: agent, który o niej wie, rezygnuje
+    # z operacji i kończy krok „sukcesem”. Zgody pilnuje toolkit (kod 4 z podpowiedzią).
+    lines.append(
+        "- Gdy zadanie wymaga narzędzia (np. zapisu pliku), po prostu je wywołaj. "
+        "Nie oceniaj sam, czy masz na to zgodę, i nie rezygnuj z operacji z tego powodu: "
+        "zgód pilnuje toolkit."
+    )
+    lines.append(
+        "- Gdy czegoś brakuje i nie da się dokończyć zadania, napisz krótko, czego brakuje."
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _result(output: Any, status: str, error: str | None, attempts: int) -> dict[str, Any]:
+    return {
+        "output": output,
+        "wynik": output,
+        "status": status,
+        "error": error,
+        "attempts": attempts,
+    }
+
+
+def _describe(exc: BaseException) -> str:
+    if isinstance(exc, StepFailed):
+        return exc.reason
+    if isinstance(exc, DiyError):
+        return exc.message
+    text = str(exc).strip()
+    if hasattr(exc, "errors") and callable(exc.errors):  # pydantic ValidationError
+        try:
+            parts = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()]
+            text = "; ".join(parts) or text
+        except Exception:
+            pass
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def _run_as_task(func: Callable[[], Any]) -> Any:
+    """Wywołanie wewnątrz ``@entrypoint`` jako zadanie LangGraph (``task``)."""
+    from langgraph.func import task
+
+    as_task: Any = task(name="krok")
+    step: Any = as_task(func)
+
+    try:
+        return step().result()
+    except RuntimeError as exc:
+        # Poza grafem (np. ``ctx`` w teście jednostkowym) wywołujemy wprost.
+        if "context" in str(exc).lower() or "runnable" in str(exc).lower():
+            return func()
+        raise
+
+
+class FlowContext:
+    """``ctx`` w przepływie ``@flow``: kroki zapisywane w logu przebiegu (F-52, F-57)."""
+
+    def __init__(self, engine: FlowEngine, inputs: Mapping[str, Any]) -> None:
+        self._engine = engine
+        self.inputs = dict(inputs)
+        self.workspace = engine.workspace
+        self.current: str | None = None
+        self._counts: dict[str, int] = {}
+
+    def _id(self, base: str) -> str:
+        base = re.sub(r"[^A-Za-z0-9_-]", "_", base)
+        count = self._counts.get(base, 0) + 1
+        self._counts[base] = count
+        return base if count == 1 else f"{base}-{count}"
+
+    def _execute(self, step: Step) -> Any:
+        engine = self._engine
+        self.current = step.id
+
+        def body() -> Any:
+            record = engine._new_record(step)
+            clock = time.monotonic()
+            engine.emit("step", step.id, step.label(), step_type=step.kind, target=step.target)
+            try:
+                output, attempts = engine._attempts(step, {}, record, raw=True)
+            except (StepFailed, ApprovalRequired) as exc:
+                record.update(
+                    status="approval" if isinstance(exc, ApprovalRequired) else "error",
+                    error=getattr(exc, "reason", None) or exc.message,
+                    duration_s=round(time.monotonic() - clock, 3),
+                )
+                engine._save()
+                engine.emit("fail", step.id, record["error"])
+                raise
+            record.update(
+                status="ok",
+                output=output,
+                attempts=attempts,
+                duration_s=round(time.monotonic() - clock, 3),
+            )
+            engine._save()
+            engine.emit("done", step.id, _preview(output), duration_s=record["duration_s"])
+            return output
+
+        return _run_as_task(body)
+
+    def tool(
+        self, name: str, /, *, retry: int = 0, approve: Iterable[str] = (), **args: Any
+    ) -> Any:
+        """Wywołuje narzędzie z rejestru bez modelu."""
+        step = Step(
+            id=self._id(name),
+            kind="tool",
+            target=name,
+            with_=args,
+            retry=Retry(retries=retry),
+            approve=tuple(approve),
+        )
+        return self._execute(step)
+
+    def agent(
+        self,
+        prompt: str,
+        /,
+        agent: str = "default",
+        *,
+        tools: Iterable[str] | None = None,
+        skills: Iterable[str] | None = None,
+        approve: Iterable[str] = (),
+        read_only: bool = False,
+        format: str = "text",
+        retry: int = 0,
+        profile: str | None = None,
+        model: str | None = None,
+    ) -> Any:
+        """Zadanie dla agenta; zwraca odpowiedź (``format="json"`` = dane z JSON-a)."""
+        step = Step(
+            id=self._id(f"agent-{agent}"),
+            kind="agent",
+            target=agent,
+            prompt=prompt,
+            tools=tuple(tools) if tools is not None else None,
+            skills=tuple(skills) if skills is not None else None,
+            approve=tuple(approve),
+            read_only=read_only,
+            format=format,
+            retry=Retry(retries=retry),
+            profile=profile,
+            model=model,
+        )
+        return self._execute(step)
+
+    def step(self, name: str, func: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+        """Dowolna funkcja jako nazwany krok w logu (np. zapis pliku, wysłanie maila)."""
+        step = Step(
+            id=self._id(name),
+            kind="python",
+            target=getattr(func, "__name__", name),
+            func=lambda: func(*args, **kwargs),
+        )
+        return self._execute(step)
+
+    def log(self, message: str) -> None:
+        """Notatka w logu przebiegu i na stderr."""
+        self._engine._data.setdefault("notes", []).append(str(message))
+        self._engine._save()
+        self._engine.emit("note", self.current, str(message))

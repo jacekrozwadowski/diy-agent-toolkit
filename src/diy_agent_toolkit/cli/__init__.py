@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME, __version__
-from diy_agent_toolkit.cli import chat_cmd, init_cmd, new_cmd, run_cmd, tools_cmd
+from diy_agent_toolkit.cli import chat_cmd, flow_cmd, init_cmd, new_cmd, run_cmd, tools_cmd
 from diy_agent_toolkit.cli._common import state
 
 app = typer.Typer(
@@ -38,13 +38,15 @@ app.command(
 app.command(
     "run",
     help=(
-        "Wykonaj jedno zadanie agentem w katalogu roboczym i wypisz wynik. "
-        "Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout."
+        "Wykonaj jedno zadanie agentem w katalogu roboczym albo przepływ z pliku .yaml "
+        "i wypisz wynik. Postęp trafia na stderr, wynik na stdout."
     ),
-    epilog='Przykład: diy run "Podsumuj pliki .md w tym katalogu"',
+    epilog='Przykłady: diy run "Podsumuj pliki .md w tym katalogu"; '
+    "diy run raport.yaml --input katalog=dane",
 )(run_cmd.run)
 app.add_typer(new_cmd.app, name="new")
 app.add_typer(tools_cmd.app, name="tools")
+app.add_typer(flow_cmd.app, name="flow")
 
 
 def _version(value: bool) -> None:

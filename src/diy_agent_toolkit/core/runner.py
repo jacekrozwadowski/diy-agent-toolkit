@@ -30,6 +30,8 @@ class RunResult:
     tool_calls: list[ToolCall] = field(default_factory=list)
     todos: list[dict[str, Any]] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)
+    # Wywołania, które czekają na zgodę (agent z ``approval_tools`` zatrzymał się).
+    pending: list[ToolCall] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -57,21 +59,38 @@ def run_task(
     *,
     on_step: StepCallback | None = None,
     recursion_limit: int = 100,
+    thread_id: str | None = None,
 ) -> RunResult:
-    """Uruchamia zadanie i zbiera wynik. ``on_step`` dostaje każde wywołanie narzędzia na żywo."""
+    """Uruchamia zadanie i zbiera wynik. ``on_step`` dostaje każde wywołanie narzędzia na żywo.
+
+    ``thread_id`` jest potrzebny agentowi z checkpointerem (zatwierdzanie narzędzi). Gdy agent
+    zatrzyma się na prośbie o zgodę, wywołania trafiają do ``RunResult.pending``.
+    """
     from langchain_core.messages import AIMessage
 
     result = RunResult(output="")
     last_ai: AIMessage | None = None
 
+    run_config: dict[str, Any] = {"recursion_limit": recursion_limit}
+    if thread_id is not None:
+        run_config["configurable"] = {"thread_id": thread_id}
     stream = agent.stream(
         {"messages": [{"role": "user", "content": task}]},
-        config={"recursion_limit": recursion_limit},
+        config=run_config,
         stream_mode="updates",
     )
     for chunk in stream:
         if not isinstance(chunk, dict):
             continue
+        for interrupt in chunk.get("__interrupt__") or ():
+            value = getattr(interrupt, "value", None)
+            if isinstance(value, dict):
+                for action in value.get("action_requests") or []:
+                    result.pending.append(
+                        ToolCall(
+                            name=str(action.get("name", "")), args=dict(action.get("args") or {})
+                        )
+                    )
         for update in chunk.values():
             if not isinstance(update, dict):
                 continue

@@ -20,6 +20,8 @@ from diy_agent_toolkit.core.network import NetworkSettings, validate_network
 
 class Kind(StrEnum):
     openai = "openai"
+    anthropic = "anthropic"
+    mistral = "mistral"
     ollama = "ollama"
     lmstudio = "lmstudio"
     compatible = "compatible"
@@ -27,6 +29,8 @@ class Kind(StrEnum):
 
 PRESET_LABELS = {
     Kind.openai: "OpenAI (chmura, wymaga klucza API)",
+    Kind.anthropic: "Anthropic Claude (chmura, wymaga klucza API)",
+    Kind.mistral: "Mistral AI (chmura, wymaga klucza API i paczki [mistral])",
     Kind.ollama: "Ollama (model lokalny, API zgodne z OpenAI)",
     Kind.lmstudio: "LM Studio (model lokalny, API zgodne z OpenAI)",
     Kind.compatible: "inny serwer zgodny z API OpenAI (np. vLLM)",
@@ -158,13 +162,20 @@ def init(
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="Nazwa modelu.")] = None,
     base_url: Annotated[
-        str | None, typer.Option("--base-url", help="Adres serwera zgodnego z API OpenAI.")
+        str | None,
+        typer.Option(
+            "--base-url",
+            help="Adres serwera zgodnego z API OpenAI (albo bramki przed API dostawcy).",
+        ),
     ] = None,
     api_key_env: Annotated[
         str | None,
         typer.Option(
             "--api-key-env",
-            help="Nazwa zmiennej z kluczem (domyślnie OPENAI_API_KEY dla OpenAI).",
+            help=(
+                "Nazwa zmiennej z kluczem (domyślnie OPENAI_API_KEY dla OpenAI "
+                "ANTHROPIC_API_KEY dla Anthropic, MISTRAL_API_KEY dla Mistrala)."
+            ),
         ),
     ] = None,
     api_key: Annotated[
@@ -234,6 +245,8 @@ def init(
     kind = provider or _choose_provider(interactive)
 
     preset = config.PRESETS.get(kind.value, {"provider": "openai-compatible"})
+    # Brak paczki dostawcy (extra) zgłaszamy od razu, zanim zapytamy o resztę.
+    providers.require_package(config.Profile(name=kind.value, provider=preset["provider"]))
     name = profile_name or _ask("Nazwa profilu", kind.value, interactive)
 
     url = base_url or preset.get("base_url")
@@ -246,8 +259,8 @@ def init(
 
     key_env = api_key_env or preset.get("api_key_env")
     key_value = api_key
-    if preset["provider"] == "openai":
-        key_env = key_env or "OPENAI_API_KEY"
+    if preset["provider"] in config.DEFAULT_KEY_ENV:
+        key_env = key_env or config.DEFAULT_KEY_ENV[preset["provider"]]
         config.load_env_files()
         existing = os.environ.get(key_env)
         if not key_value and interactive:

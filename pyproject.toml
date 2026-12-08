@@ -25,6 +25,9 @@ classifiers = [
 dependencies = [
     "deepagents>=0.7,<0.8",
     "langchain-openai>=1.0,<2",
+    # Drugi dostawca (etap 4): modele Claude. deepagents i tak go instaluje, więc
+    # rozmiar instalacji się nie zmienia; deklarujemy go jawnie, bo importujemy go sami.
+    "langchain-anthropic>=1.0,<2",
     # Zapis rozmów w SQLite (F-21); SQLite jest wbudowany w Pythona.
     "langgraph-checkpoint-sqlite>=3.1,<4",
     "python-dotenv>=1.0,<2",
@@ -49,8 +52,18 @@ mcp = [
     "mcp>=1.23,<2",
     "cryptography>=43",
 ]
+# Dostawca Mistral AI (etap 4). Gotowe wheele na wszystkie systemy; dokłada ok. 8 MB
+# (tokenizers, huggingface_hub), dlatego jest dodatkiem, a nie częścią instalacji podstawowej.
+mistral = [
+    "langchain-mistralai>=1.0,<2",
+]
+# Wszystkie dodatki naraz.
+all = [
+    "diy-agent-toolkit[mcp,mistral]",
+]
 dev = [
     "langchain-mcp-adapters>=0.3,<0.4",
+    "langchain-mistralai>=1.0,<2",
     "mcp>=1.23,<2",
     "cryptography>=43",
     "pytest>=8",

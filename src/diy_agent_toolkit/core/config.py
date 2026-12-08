@@ -27,10 +27,20 @@ CONFIG_FILE = "config.toml"
 ENV_FILE = ".env"
 PROJECT_DIR = ".diy"
 
-# Dostawcy obsługiwani w etapie 1. Wszyscy działają przez langchain-openai.
-PROVIDERS = ("openai", "openai-compatible")
+# Dostawcy modeli: OpenAI i serwery zgodne z jego API (langchain-openai), a od etapu 4
+# także Anthropic (langchain-anthropic) i Mistral AI (langchain-mistralai, extra [mistral]).
+PROVIDERS = ("openai", "openai-compatible", "anthropic", "mistral")
 
 DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_MISTRAL_MODEL = "mistral-medium-latest"
+
+# Domyślna zmienna z kluczem API dla dostawców chmurowych (gdy profil nie podaje api_key_env).
+DEFAULT_KEY_ENV = {
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+}
 
 # Gotowe ustawienia dla popularnych serwerów zgodnych z API OpenAI.
 PRESETS: dict[str, dict[str, str]] = {
@@ -38,6 +48,16 @@ PRESETS: dict[str, dict[str, str]] = {
         "provider": "openai",
         "model": DEFAULT_OPENAI_MODEL,
         "api_key_env": "OPENAI_API_KEY",
+    },
+    "anthropic": {
+        "provider": "anthropic",
+        "model": DEFAULT_ANTHROPIC_MODEL,
+        "api_key_env": "ANTHROPIC_API_KEY",
+    },
+    "mistral": {
+        "provider": "mistral",
+        "model": DEFAULT_MISTRAL_MODEL,
+        "api_key_env": "MISTRAL_API_KEY",
     },
     "ollama": {
         "provider": "openai-compatible",
@@ -79,11 +99,16 @@ class Profile:
     timeout: float = 120.0
     max_retries: int = 2
 
+    def key_env(self) -> str | None:
+        """Nazwa zmiennej z kluczem: z profilu albo domyślna dla dostawcy chmurowego."""
+        return self.api_key_env or DEFAULT_KEY_ENV.get(self.provider)
+
     def api_key(self) -> str | None:
         """Wartość klucza ze środowiska albo ``None``, gdy profil go nie używa."""
-        if not self.api_key_env:
+        env = self.key_env()
+        if not env:
             return None
-        return os.environ.get(self.api_key_env) or None
+        return os.environ.get(env) or None
 
 
 @dataclass(frozen=True)

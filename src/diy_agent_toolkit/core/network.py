@@ -15,13 +15,10 @@ import os
 import ssl
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from diy_agent_toolkit.core.errors import ConfigError
-
-if TYPE_CHECKING:
-    import httpx
 
 DEFAULT_USER_ENV = "DIY_PROXY_USER"
 DEFAULT_PASSWORD_ENV = "DIY_PROXY_PASSWORD"
@@ -153,9 +150,10 @@ def build_ssl_context(settings: NetworkSettings) -> ssl.SSLContext | None:
     return ssl.create_default_context(cafile=str(Path(settings.ca_bundle).expanduser()))
 
 
-def _client_kwargs(settings: NetworkSettings, timeout: float) -> dict[str, Any]:
-    import httpx
-
+def _client_kwargs(settings: NetworkSettings, timeout: float, lib: Any = None) -> dict[str, Any]:
+    if lib is None:
+        import httpx as lib
+    httpx = lib
     kwargs: dict[str, Any] = {"timeout": httpx.Timeout(timeout, connect=min(timeout, 30.0))}
     ctx = build_ssl_context(settings)
     if ctx is not None:
@@ -169,12 +167,18 @@ def _client_kwargs(settings: NetworkSettings, timeout: float) -> dict[str, Any]:
 
 
 def build_http_clients(
-    settings: NetworkSettings, timeout: float
-) -> tuple[httpx.Client, httpx.AsyncClient] | None:
-    """Klienci httpx dla langchain-openai. ``None``, gdy wystarczają ustawienia domyślne."""
+    settings: NetworkSettings, timeout: float, lib: Any = None, **extra: Any
+) -> tuple[Any, Any] | None:
+    """Klienci HTTP dla modelu. ``None``, gdy wystarczają ustawienia domyślne.
+
+    ``lib`` to moduł klienta: ``httpx`` (domyślnie, langchain-openai) albo ``httpx2``
+    (nowsze SDK Anthropic przyjmują tylko jego klientów). Oba mają to samo API.
+    ``extra`` trafia do konstruktora klienta (np. ``base_url`` i nagłówki dla Mistrala).
+    """
     if settings.is_default:
         return None
-    import httpx
+    if lib is None:
+        import httpx as lib
 
-    kwargs = _client_kwargs(settings, timeout)
-    return httpx.Client(**kwargs), httpx.AsyncClient(**kwargs)
+    kwargs = {**_client_kwargs(settings, timeout, lib), **extra}
+    return lib.Client(**kwargs), lib.AsyncClient(**kwargs)

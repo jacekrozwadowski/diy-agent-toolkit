@@ -121,6 +121,10 @@ jobs:
           WHL=$(ls dist/*.whl)
           "$BIN/python" -m pip install --only-binary=:all: "${WHL}[mcp]"
           "$BIN/python" -c "import langchain_mcp_adapters, mcp; print('mcp OK')"
+          # Etap 4: dodatek [mistral] (tokenizers, huggingface_hub) też z samych wheeli,
+          # a langchain-anthropic jest w instalacji podstawowej.
+          "$BIN/python" -m pip install --only-binary=:all: "${WHL}[mistral]"
+          "$BIN/python" -c "import langchain_mistralai, langchain_anthropic; print('dostawcy OK')"
           # Etap 3c: serwer diy mcp (lista, konfiguracja klienta, certyfikat HTTPS z cryptography).
           "$BIN/python" -c "import cryptography, uvicorn, starlette; print('serwer mcp OK')"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" mcp list -C "$RUNNER_TEMP/proj"

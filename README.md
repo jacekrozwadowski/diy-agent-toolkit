@@ -12,7 +12,7 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 - **Automatyzacje w plikach przepływów**: przepływ w YAML (lub w Pythonie z `@flow`) łączący kroki stałe z krokami agenta, uruchamiany bez TUI, także z crona lub Harmonogramu zadań Windows, z logiem każdego przebiegu.
 - **Serwer MCP**: `diy mcp` wystawia przepływy i narzędzia jako narzędzia MCP dla Claude Desktop, VS Code, Cursora i innych klientów.
 - **Instalacja z wheela**: czysty wheel `py3-none-any`; wystarczy Python 3.11+, bez kompilacji, Node.js, Dockera i innych programów.
-- **Modele**: pierwszy dostawca to OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama), więc działa z chmurą i z modelem lokalnym.
+- **Modele**: OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama), więc działa z chmurą i z modelem lokalnym, a także Anthropic (Claude) i Mistral AI.
 
 ## Howto (planowane użycie)
 
@@ -22,8 +22,9 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 pip install diy-agent-toolkit
 # albo z pobranego pliku wheel:
 pip install diy_agent_toolkit-1.0.0-py3-none-any.whl
-# dodatki opcjonalne, np. klienci MCP i modele lokalne:
-pip install "diy-agent-toolkit[mcp,ollama]"
+# dodatki opcjonalne: MCP, dostawca Mistral AI albo wszystko naraz:
+pip install "diy-agent-toolkit[mcp,mistral]"
+pip install "diy-agent-toolkit[all]"
 ```
 
 Można też użyć `pipx install` lub `uv tool install`.
@@ -34,10 +35,12 @@ Można też użyć `pipx install` lub `uv tool install`.
 diy init
 ```
 
-Kreator pyta o dostawcę (OpenAI, Ollama, LM Studio albo inny serwer zgodny z API OpenAI), model i klucz API, a na koniec testuje połączenie. Bez pytań:
+Kreator pyta o dostawcę (OpenAI, Anthropic, Mistral AI, Ollama, LM Studio albo inny serwer zgodny z API OpenAI), model i klucz API, a na koniec testuje połączenie. Bez pytań:
 
 ```bash
 diy init -y --provider openai --api-key sk-...        # klucz trafi do ~/.diy/.env
+diy init -y --provider anthropic --api-key sk-ant-... # Claude, domyślnie claude-sonnet-5-5
+diy init -y --provider mistral --api-key ...          # wymaga dodatku [mistral]
 diy init -y --provider ollama --model qwen3           # Ollama na http://localhost:11434/v1
 diy init -y --provider lmstudio --model nazwa-modelu  # LM Studio na http://localhost:1234/v1
 diy init -y --provider compatible --profile vllm --base-url http://serwer:8000/v1 --model m
@@ -53,12 +56,24 @@ provider = "openai"
 model = "gpt-6.2-sol"
 api_key_env = "OPENAI_API_KEY"
 
+[profiles.claude]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[profiles.mistral]
+provider = "mistral"                 # pip install "diy-agent-toolkit[mistral]"
+model = "mistral-medium-latest"
+api_key_env = "MISTRAL_API_KEY"
+
 [profiles.ollama]
 provider = "openai-compatible"
 base_url = "http://localhost:11434/v1"
 model = "qwen3"
 # opcjonalnie: temperature, timeout (s), max_retries
 ```
+
+Dostawcy (`provider`): `openai`, `openai-compatible` (wymaga `base_url`), `anthropic` i `mistral`. U Anthropica i Mistrala `base_url` jest opcjonalny (np. bramka firmowa przed API). Gdy profil nie podaje `api_key_env`, klucz jest brany ze zmiennej `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` albo `MISTRAL_API_KEY`. Ustawienia proxy z sekcji `[network]` działają u wszystkich dostawców. W trakcie czatu `/model claude` przełącza na inny profil, także innego dostawcy.
 
 Klucze nie są zapisywane w `config.toml`. Profil wskazuje tylko nazwę zmiennej (`api_key_env`), a jej wartość pochodzi ze zmiennej środowiskowej albo z pliku `.env` w katalogu projektu lub w `~/.diy/` (zmienne ustawione w systemie mają pierwszeństwo):
 
@@ -67,7 +82,7 @@ Klucze nie są zapisywane w `config.toml`. Profil wskazuje tylko nazwę zmiennej
 OPENAI_API_KEY=sk-...
 ```
 
-Profile `openai`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
+Profile `openai`, `anthropic`, `mistral`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
 
 ### Praca za proxy firmowym
 

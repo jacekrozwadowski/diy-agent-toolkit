@@ -134,6 +134,8 @@ diy_agent_toolkit/
 | textual, rich, typer, prompt-toolkit | obowiązkowa | Interfejs |
 | python-dotenv, tomli-w | obowiązkowa | Konfiguracja (odczyt TOML jest w Pythonie od 3.11) |
 | langchain-openai | obowiązkowa | Pierwszy dostawca: OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama) |
+| langchain-anthropic | obowiązkowa | Drugi dostawca (etap 4): modele Claude. Instaluje go już deepagents, więc nie zwiększa instalacji |
+| langchain-mistralai | extra `[mistral]` | Drugi dostawca (etap 4): Mistral AI. Gotowe wheele, ok. 8 MB (tokenizers, huggingface_hub) |
 | langchain-ollama | extra `[ollama]` | Modele lokalne |
 | langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
 | cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
@@ -167,6 +169,7 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 - Robocza nazwa pakietu `diy-agent-toolkit`, polecenie `diy`.
 - Odbiorca: osoba umiejąca napisać prostą funkcję w Pythonie, pracująca sama na swoim komputerze.
 - Decyzja z 4 grudnia 2026: pierwszy dostawca to OpenAI i serwery zgodne z jego API (LM Studio, vLLM, Ollama w trybie zgodności). Jedna integracja daje chmurę i model lokalny; kolejny dostawca dopiero w etapie 4.
+- Decyzja z 7 grudnia 2026: w etapie 4 dochodzą dwaj dostawcy: Anthropic (w instalacji podstawowej) i Mistral AI (dodatek `[mistral]`).
 
 **Ryzyka**
 
@@ -181,7 +184,7 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 
 **Otwarte pytania do Ciebie**
 
-- [ ] Który drugi dostawca w etapie 4: Anthropic (już instalowany przez deepagents) czy Google Gemini? Pierwszy jest ustalony: OpenAI i serwery zgodne z jego API.
+- [x] Który drugi dostawca w etapie 4? Rozstrzygnięte 7 grudnia 2026: Anthropic i Mistral AI.
 - [ ] Czy praca w pełni offline (tylko model lokalny) jest wymaganiem 1.0, czy dodatkiem?
 - [ ] Na jakim systemie pracujesz głównie (Windows, macOS, Linux)? Ten system testujemy najdokładniej.
 - [ ] Czy toolkit ma być publikowany na PyPI, czy wystarczy wheel do pobrania (np. z GitHuba)?

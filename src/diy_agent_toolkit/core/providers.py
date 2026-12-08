@@ -1,14 +1,19 @@
 """Adapter dostawców modeli.
 
-Etap 1 obsługuje OpenAI oraz serwery zgodne z jego API (Ollama, LM Studio, vLLM),
-wszystko przez ``langchain-openai``. Kolejny dostawca dojdzie w etapie 4.
+- ``openai`` i ``openai-compatible``: OpenAI oraz serwery zgodne z jego API (Ollama,
+  LM Studio, vLLM) przez ``langchain-openai`` (etap 1),
+- ``anthropic``: modele Claude przez ``langchain-anthropic`` (etap 4),
+- ``mistral``: modele Mistral AI przez ``langchain-mistralai`` (etap 4, extra ``[mistral]``).
+
+Proxy firmowe i certyfikaty (F-34) działają tak samo u obu: dostają klientów HTTP
+z tymi samymi ustawieniami z :func:`build_http_clients`.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from diy_agent_toolkit.core.config import Profile, validate_profile
+from diy_agent_toolkit.core.config import DEFAULT_KEY_ENV, Profile, validate_profile
 from diy_agent_toolkit.core.errors import ConfigError, ProviderError
 from diy_agent_toolkit.core.network import NetworkSettings, build_http_clients
 
@@ -19,12 +24,32 @@ if TYPE_CHECKING:
 _PLACEHOLDER_KEY = "not-needed"
 
 
+# Dostawcy z paczką w extras: nazwa modułu i extra do instalacji.
+OPTIONAL_PACKAGES = {"mistral": ("langchain_mistralai", "mistral")}
+
+
+def require_package(profile: Profile) -> None:
+    """Sprawdza, czy paczka dostawcy jest zainstalowana (bez importu)."""
+    import importlib.util
+
+    if profile.provider not in OPTIONAL_PACKAGES:
+        return
+    module, extra = OPTIONAL_PACKAGES[profile.provider]
+    if importlib.util.find_spec(module) is None:
+        raise ConfigError(
+            f"Dostawca {profile.provider!r} wymaga dodatkowej paczki {module.replace('_', '-')}.",
+            hint=f'Zainstaluj: pip install "diy-agent-toolkit[{extra}]"',
+        )
+
+
 def require_api_key(profile: Profile) -> str | None:
-    """Sprawdza profil i klucz API bez importu LangChain (czat sprawdza to przed startem)."""
+    """Sprawdza profil, paczkę i klucz API bez importu LangChain (czat sprawdza to przed
+    startem)."""
     validate_profile(profile)
+    require_package(profile)
     key = profile.api_key()
-    if profile.provider == "openai" and not key:
-        env = profile.api_key_env or "OPENAI_API_KEY"
+    if profile.provider in DEFAULT_KEY_ENV and not key:
+        env = profile.key_env()
         raise ConfigError(
             f"Brak klucza API: zmienna {env} nie jest ustawiona.",
             hint=f"Uruchom `diy init` albo dodaj {env}=... do pliku .env.",
@@ -38,6 +63,11 @@ def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -
     ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34).
     """
     key = require_api_key(profile)
+    if profile.provider == "anthropic":
+        return _anthropic_model(profile, key, network)
+    if profile.provider == "mistral":
+        return _mistral_model(profile, key, network)
+    clients = build_http_clients(network, profile.timeout) if network else None
     from langchain_openai import ChatOpenAI
 
     kwargs: dict[str, object] = {
@@ -54,41 +84,195 @@ def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -
         kwargs["stream_usage"] = True
     if profile.temperature is not None:
         kwargs["temperature"] = profile.temperature
-    clients = build_http_clients(network, profile.timeout) if network else None
     if clients is not None:
         kwargs["http_client"], kwargs["http_async_client"] = clients
     return ChatOpenAI(**kwargs)  # type: ignore[arg-type]
 
 
-def describe_provider_error(
-    exc: BaseException, profile: Profile, network: NetworkSettings | None = None
-) -> ProviderError | None:
-    """Zamienia błąd klienta OpenAI na czytelny komunikat. ``None``, gdy błąd jest inny."""
+def _http_lib_of(client_class: type) -> Any:
+    """Moduł httpx albo httpx2, na którym zbudowano klienta HTTP danego SDK."""
+    import importlib
+
+    for cls in client_class.__mro__:
+        top = cls.__module__.partition(".")[0]
+        if top in ("httpx", "httpx2"):
+            return importlib.import_module(top)
+    import httpx
+
+    return httpx
+
+
+def _anthropic_model(
+    profile: Profile, key: str | None, network: NetworkSettings | None
+) -> BaseChatModel:
+    """Model Claude. Zużycie tokenów przy strumieniowaniu ChatAnthropic podaje sam (F-08)."""
+    import anthropic
+    from langchain_anthropic import ChatAnthropic
+
+    # SDK Anthropic 2.x przyjmuje tylko klientów httpx2, starsze tylko httpx.
+    lib = _http_lib_of(anthropic.DefaultHttpxClient)
+    clients = build_http_clients(network, profile.timeout, lib) if network else None
+
+    kwargs: dict[str, object] = {
+        "model": profile.model,
+        "api_key": key,
+        "timeout": profile.timeout,
+        "max_retries": profile.max_retries,
+    }
+    if profile.base_url:
+        # Np. bramka firmowa przed API Anthropic.
+        kwargs["base_url"] = profile.base_url
+    if profile.temperature is not None:
+        kwargs["temperature"] = profile.temperature
+    if clients is not None:
+        kwargs["http_client"], kwargs["http_async_client"] = clients
+    return ChatAnthropic(**kwargs)  # type: ignore[arg-type]
+
+
+MISTRAL_URL = "https://api.mistral.ai/v1"
+
+
+def _mistral_model(
+    profile: Profile, key: str | None, network: NetworkSettings | None
+) -> BaseChatModel:
+    """Model Mistral AI. Paczka jest opcjonalna (extra ``[mistral]``)."""
+    from langchain_mistralai import ChatMistralAI  # require_package sprawdził instalację
+
+    url = profile.base_url or MISTRAL_URL
+    kwargs: dict[str, object] = {
+        "model": profile.model,
+        "api_key": key,
+        "base_url": url,
+        "timeout": int(profile.timeout),
+        "max_retries": profile.max_retries,
+    }
+    if profile.temperature is not None:
+        kwargs["temperature"] = profile.temperature
+    if network is not None:
+        # ChatMistralAI woła API przez podanych klientów httpx z adresem i kluczem
+        # w nagłówkach, więc przekazujemy je razem z ustawieniami proxy.
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {key}",
+        }
+        clients = build_http_clients(network, profile.timeout, base_url=url, headers=headers)
+        if clients is not None:
+            kwargs["client"], kwargs["async_client"] = clients
+    return ChatMistralAI(**kwargs)  # type: ignore[arg-type]
+
+
+_DEFAULT_HOSTS = {
+    "anthropic": "api.anthropic.com",
+    "mistral": "api.mistral.ai",
+}
+
+
+def _api_where(profile: Profile) -> str:
+    if profile.base_url:
+        return profile.base_url
+    return _DEFAULT_HOSTS.get(profile.provider, "api.openai.com")
+
+
+def _sdk_errors(profile: Profile) -> Any:
+    """Moduł SDK dostawcy z klasami błędów (openai i anthropic mają te same nazwy)."""
     try:
+        if profile.provider == "anthropic":
+            import anthropic
+
+            return anthropic
         import openai
+
+        return openai
     except ImportError:  # pragma: no cover
         return None
 
-    where = profile.base_url or "api.openai.com"
-    if isinstance(exc, openai.AuthenticationError):
+
+def describe_provider_error(
+    exc: BaseException, profile: Profile, network: NetworkSettings | None = None
+) -> ProviderError | None:
+    """Zamienia błąd dostawcy (OpenAI, Anthropic, Mistral) na czytelny komunikat.
+
+    ``None``, gdy błąd jest inny.
+    """
+    where = _api_where(profile)
+    if profile.provider == "mistral":
+        return _describe_http_error(exc, profile, where, network)
+    sdk = _sdk_errors(profile)
+    if sdk is None:  # pragma: no cover
+        return None
+
+    if isinstance(exc, sdk.APIConnectionError):
+        return _connection_error(exc, where, network)
+    if isinstance(exc, sdk.APIStatusError):
+        friendly = _status_message(exc.status_code, profile, where)
+        return friendly or ProviderError(
+            f"Serwer {where} zwrócił błąd {exc.status_code}: {exc.message}"
+        )
+    return None
+
+
+_BILLING_HINTS = {
+    "mistral": (
+        "Wybierz plan w console.mistral.ai (Admin → Billing). Do prób jest bezpłatny "
+        "plan Experiment; klucz zacznie działać kilka minut po jego włączeniu."
+    ),
+    "anthropic": "Doładuj środki w console.anthropic.com (Settings → Billing).",
+    "openai": "Doładuj środki w platform.openai.com (Settings → Billing).",
+}
+
+
+def _status_message(status: int, profile: Profile, where: str) -> ProviderError | None:
+    if status == 401:
         return ProviderError(
             f"Serwer {where} odrzucił klucz API (profil {profile.name!r}).",
             hint="Sprawdź klucz w ~/.diy/.env albo uruchom ponownie `diy init`.",
         )
-    if isinstance(exc, openai.NotFoundError):
+    if status == 402:
+        return ProviderError(
+            f"Konto u dostawcy ({where}) nie ma aktywnego planu API ani środków.",
+            hint=_BILLING_HINTS.get(
+                profile.provider, "Włącz płatności lub plan API w konsoli dostawcy."
+            ),
+        )
+    if status == 403:
+        return ProviderError(
+            f"Serwer {where} odmówił dostępu do modelu {profile.model!r}.",
+            hint="Sprawdź uprawnienia klucza API i dostęp do tego modelu na koncie.",
+        )
+    if status == 404:
         return ProviderError(
             f"Model {profile.model!r} nie istnieje na serwerze {where}.",
             hint="Popraw pole model w profilu albo użyj opcji --model.",
         )
-    if isinstance(exc, openai.RateLimitError):
+    if status == 429:
         return ProviderError(
             f"Serwer {where} zgłasza przekroczenie limitu lub brak środków.",
             hint="Odczekaj chwilę albo sprawdź limity i saldo konta.",
         )
-    if isinstance(exc, openai.APIConnectionError):
+    if status in (502, 503, 529):
+        return ProviderError(
+            f"Serwer {where} jest chwilowo przeciążony (błąd {status}).",
+            hint="Spróbuj ponownie za chwilę.",
+        )
+    return None
+
+
+def _describe_http_error(
+    exc: BaseException, profile: Profile, where: str, network: NetworkSettings | None
+) -> ProviderError | None:
+    """Błędy dostawców wołanych wprost przez httpx (Mistral)."""
+    import httpx
+
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        friendly = _status_message(status, profile, where)
+        if friendly is not None:
+            return friendly
+        detail = str(exc).split(": ", 2)[-1][:300]
+        return ProviderError(f"Serwer {where} zwrócił błąd {status}: {detail}")
+    if isinstance(exc, httpx.TransportError):
         return _connection_error(exc, where, network)
-    if isinstance(exc, openai.APIStatusError):
-        return ProviderError(f"Serwer {where} zwrócił błąd {exc.status_code}: {exc.message}")
     return None
 
 

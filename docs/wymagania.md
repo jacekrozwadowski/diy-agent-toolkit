@@ -33,7 +33,7 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-21 | Zapis i wznawianie rozmów (wątków) między uruchomieniami. | Musi |
 | F-22 | Eksport agenta jako samodzielnego skryptu lub własnego wheela. | Może |
 | **Konfiguracja i modele** |  |  |
-| F-30 | Wybór dostawcy i modelu w profilu, zmiana w trakcie sesji poleceniem `/model`. | Musi |
+| F-30 | Wybór dostawcy i modelu w profilu, zmiana w trakcie sesji poleceniem `/model`. Dostawcy w 1.0: OpenAI i serwery zgodne z jego API, Anthropic, Mistral AI. | Musi |
 | F-31 | Klucze API z plików `.env`, zmiennych środowiskowych lub systemowego magazynu haseł. | Musi |
 | F-32 | `diy init` przeprowadza pierwszą konfigurację (dostawca, klucz, test połączenia). | Musi |
 | F-33 | `diy doctor` sprawdza wersję Pythona, zależności, klucze i połączenie z modelem. | Powinien |
@@ -86,7 +86,7 @@ Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolki
 | N-01 | Nasz pakiet to czysty wheel `py3-none-any`: tylko kod Pythona i pliki danych, bez rozszerzeń w C. |
 | N-02 | Każda zależność obowiązkowa musi mieć gotowe wheele na Windows x64, macOS (arm64 i x64) i Linux x64 dla Pythona 3.11 do 3.14. CI sprawdza to przez `pip download --only-binary=:all:` dla każdej platformy. |
 | N-03 | Zero zewnętrznych programów: brak wymogu Node.js, Dockera, Gita, kompilatora ani bazy danych. Dane trzymane w SQLite (wbudowany w Pythona) i plikach. |
-| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[keyring``]`, `[all]`. Integracja z OpenAI (langchain-openai) jest w instalacji podstawowej, bo to pierwszy dostawca. |
+| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[mistral``]`, `[keyring``]`, `[all]`. Integracje z OpenAI (langchain-openai) i Anthropic (langchain-anthropic, instalowany i tak przez deepagents) są w instalacji podstawowej; Mistral AI (langchain-mistralai) jest dodatkiem `[mistral]`. |
 | N-05 | Wersje zależności przypięte zakresem (np. `deepagents>=0.7,<0.8`), bo deepagents jest przed 1.0 i zmienia API. |
 | N-06 | Możliwa instalacja offline: `pip download` tworzy katalog wheeli, `pip install --no-index --find-links` instaluje bez sieci. |
 | N-07 | Rozmiar instalacji do 60 MB (dziś cały stos to ok. 25 MB). |

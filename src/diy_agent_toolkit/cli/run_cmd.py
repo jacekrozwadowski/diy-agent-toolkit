@@ -10,7 +10,16 @@ from typing import Annotated
 
 import typer
 
-from diy_agent_toolkit.cli._common import eprint, guarded, load_cli_registry, registry_notes
+from diy_agent_toolkit.cli._common import (
+    AddDirOpt,
+    AddDirWriteOpt,
+    ShellOpt,
+    apply_security,
+    eprint,
+    guarded,
+    load_cli_registry,
+    registry_notes,
+)
 from diy_agent_toolkit.core.errors import ConfigError
 
 DEFAULT_AGENT = "default"
@@ -107,6 +116,9 @@ def run(
         Path | None,
         typer.Option("--input-file", metavar="PLIK.json", help="Przepływ: parametry z JSON."),
     ] = None,
+    shell: ShellOpt = None,
+    add_dir: AddDirOpt = None,
+    add_dir_write: AddDirWriteOpt = None,
 ) -> int:
     from diy_agent_toolkit.core import config, mentions, providers
     from diy_agent_toolkit.core.builder import pick_profile, resolve
@@ -120,6 +132,12 @@ def run(
             raise ConfigError(
                 "Przepływ przyjmuje parametry przez --input, nie jako tekst zadania.",
                 hint=f"Np. diy run {args[0]} --input klucz=wartość",
+            )
+        if shell is not None or add_dir or add_dir_write:
+            raise ConfigError(
+                "--shell i --add-dir działają tylko dla zadań agenta, nie dla przepływów.",
+                hint="Przepływ korzysta z sekcji [shell] i [access] w ~/.diy/config.toml; "
+                "zgodę na dowolne komendy daje approve: [execute].",
             )
         if read_only:
             raise ConfigError(
@@ -147,7 +165,7 @@ def run(
         raise ConfigError(f"Katalog roboczy {workspace} nie istnieje.")
 
     config.load_env_files(workspace)
-    settings = config.load_settings(workspace)
+    settings = apply_security(config.load_settings(workspace), shell, add_dir, add_dir_write)
     # Tryb wsadowy (cron, skrypty) nie pyta o zaufanie: obcy kod projektu jest pomijany.
     registry = load_cli_registry(workspace, settings, ask=False)
     resolved = resolve(registry, agent_name)

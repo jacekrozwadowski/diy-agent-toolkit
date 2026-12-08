@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from diy_agent_toolkit.core.config import Profile, Settings
 from diy_agent_toolkit.core.factory import build_agent
 from diy_agent_toolkit.core.runner import ToolCall
+from diy_agent_toolkit.core.security import SHELL_TOOL
 from diy_agent_toolkit.core.threads import ThreadInfo, ThreadStore, new_thread_id
 
 if TYPE_CHECKING:
@@ -126,9 +127,10 @@ class ApprovalRequest:
             "edit_file": "Zmiana pliku",
             "delete": "Usunięcie",
             "execute": "Komenda",
+            SHELL_TOOL: "Komenda",
         }
         label = labels.get(self.name, f"Narzędzie {self.name}")
-        if self.name == "execute":
+        if self.name in ("execute", SHELL_TOOL):
             return f"{label}: {self.args.get('command', '')}"
         return f"{label}: {self.path}" if self.path else ToolCall(self.name, self.args).preview()
 
@@ -243,6 +245,13 @@ def _quiet_cancel_warnings() -> None:
 
 # --- sesja ---------------------------------------------------------------------------
 
+
+def _command_of(request: ApprovalRequest) -> str:
+    from diy_agent_toolkit.core.security import normalize_command
+
+    return normalize_command(str(request.args.get("command", "")))
+
+
 ModelFactory = Callable[[Profile], Any]
 
 
@@ -276,6 +285,8 @@ class ChatSession:
         self._model_factory = model_factory
         self.thread_id = thread_id or new_thread_id()
         self.always_allowed: set[str] = set()
+        # Komendy powłoki zatwierdzone „zawsze w tej sesji” (dokładnie ta komenda, F-41).
+        self.always_commands: set[str] = set()
         self.usage: dict[str, int] = {}
         self._cancel = threading.Event()
         self._seen: tuple[set[str], set[str], set[str]] = (set(), set(), set())
@@ -294,7 +305,11 @@ class ChatSession:
             read_only=self.read_only,
             approval=True,
         )
-        self.approval_tools = options.approval_tools
+        self.approval_tools = tuple(
+            t
+            for t in options.approval_tools
+            if t != "execute" and (t != SHELL_TOOL or options.security.shell.enabled)
+        )
         return build_agent(
             self._model_factory(self.profile), options, checkpointer=self.store.checkpointer
         )
@@ -408,11 +423,15 @@ class ChatSession:
         for interrupt_id, items in decisions.items():
             converted = []
             for index, decision in enumerate(items):
+                request = pending.get((interrupt_id, index))
                 if decision == "always":
-                    request = pending.get((interrupt_id, index))
-                    if request is not None:
+                    if request is not None and request.name == SHELL_TOOL:
+                        self.always_commands.add(_command_of(request))
+                    elif request is not None:
                         self.always_allowed.add(request.name)
                     decision = "approve"
+                if decision != "approve" and request is not None:
+                    self._log_rejected(request)
                 if decision == "approve":
                     converted.append({"type": "approve"})
                 else:
@@ -425,6 +444,32 @@ class ChatSession:
                     )
             payload[interrupt_id] = {"decisions": converted}
         return Command(resume=payload)
+
+    def _auto_approved(self, request: ApprovalRequest) -> bool:
+        """Zgoda bez pytania: „zawsze w tej sesji” albo komenda z listy dozwolonych."""
+        if request.name == SHELL_TOOL:
+            from diy_agent_toolkit.core.security import command_allowed
+
+            command = _command_of(request)
+            return command in self.always_commands or command_allowed(
+                command, self.settings.security.shell.allow
+            )
+        return request.name in self.always_allowed
+
+    def _log_rejected(self, request: ApprovalRequest) -> None:
+        if not self.settings.security.tool_log:
+            return
+        from diy_agent_toolkit.core.toollog import write_entry
+
+        write_entry(
+            source="chat",
+            tool=request.name,
+            args=request.args,
+            status="rejected",
+            workspace=self.workspace,
+            agent=self.agent_name,
+            thread=self.thread_id,
+        )
 
     def _requests(self, interrupts: Any) -> list[ApprovalRequest]:
         requests: list[ApprovalRequest] = []
@@ -465,7 +510,7 @@ class ChatSession:
             by_interrupt: dict[str, list[ApprovalRequest]] = {}
             for request in pending:
                 by_interrupt.setdefault(request.interrupt_id, []).append(request)
-            if all(r.name in self.always_allowed for r in pending):
+            if all(self._auto_approved(r) for r in pending):
                 payload = self._resume_command(
                     {key: ["approve"] * len(items) for key, items in by_interrupt.items()}
                 )

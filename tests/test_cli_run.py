@@ -198,3 +198,37 @@ def test_run_attaches_mentioned_file(
     err = capsys.readouterr().err
     assert "Dołączono /notatki.md" in err
     assert "TREŚĆ-NOTATEK" in str(use_fake.model.prompts[0][-1].content)
+
+
+# --- bezpieczeństwo: --shell, --add-dir (etap 4b) ---
+
+
+def test_run_shell_option_and_add_dir(
+    workspace: Path, tmp_path: Path, use_fake: FakeProvider, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dane = tmp_path / "dane"
+    dane.mkdir()
+    (dane / "a.txt").write_text("z zewnątrz", encoding="utf-8")
+    use_fake.model = fake_model(
+        tool_call("shell", "c1", command="echo ala"),
+        tool_call("read_file", "c2", file_path="/zewn/dane/a.txt"),
+        "Gotowe",
+    )
+    assert main(["run", "--shell", "--add-dir", str(dane), "zrób"]) == 0
+    tool_out = [str(m.content) for m in use_fake.model.prompts[-1] if m.type == "tool"]
+    # Bez listy dozwolonych w trybie wsadowym komenda jest odrzucana.
+    assert "Odrzucono" in tool_out[0]
+    assert "z zewnątrz" in tool_out[1]
+
+
+def test_run_shell_rejected_for_flows(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (workspace / "f.yaml").write_text("steps:\n  - id: a\n    tool: x\n", encoding="utf-8")
+    assert main(["run", "f.yaml", "--shell"]) == 2
+    assert "tylko dla zadań agenta" in capsys.readouterr().err
+
+
+def test_run_add_dir_missing(
+    workspace: Path, use_fake: FakeProvider, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run", "--add-dir", "nie-ma-katalogu", "zrób"]) == 2
+    assert "nie istnieje" in capsys.readouterr().err

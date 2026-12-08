@@ -320,8 +320,18 @@ def test_cmd(
                 return 1
             return 0
 
+    from diy_agent_toolkit.core import config
+    from diy_agent_toolkit.core.toollog import logged_call
+
     try:
-        result = registry.invoke(name, args)
+        result = logged_call(
+            lambda: registry.invoke(name, args),
+            enabled=config.load_settings(root).security.tool_log,
+            source="test",
+            tool=name,
+            args=args,
+            workspace=root,
+        )
     except DiyError:
         raise
     except Exception as exc:
@@ -352,4 +362,53 @@ def trust_cmd(workspace: WorkspaceOpt = None) -> int:
         print(f"Zaufano katalogowi {root}. Jego narzędzia z .diy/tools/ będą wczytywane.")
     else:
         print(f"Katalog {root} jest już zaufany.")
+    return 0
+
+
+_STATUS_LABEL = {"ok": "ok", "error": "BŁĄD", "rejected": "odrzucone"}
+
+
+@app.command(
+    "log",
+    help="Pokaż dziennik wywołań narzędzi (~/.diy/logs/tools-RRRR-MM.jsonl).",
+    epilog="Przykłady: diy tools log · diy tools log -n 50 --tool execute · diy tools log --json",
+)
+@guarded
+def log_cmd(
+    limit: Annotated[int, typer.Option("--limit", "-n", help="Ile ostatnich wpisów.")] = 20,
+    tool: Annotated[
+        str | None, typer.Option("--tool", "-t", help="Tylko to narzędzie (np. execute).")
+    ] = None,
+    status: Annotated[
+        str | None,
+        typer.Option("--status", "-s", help="Tylko wpisy o statusie: ok, error, rejected."),
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Wpisy jako JSON (jeden na linię).")
+    ] = False,
+) -> int:
+    from diy_agent_toolkit.core.toollog import log_dir, read_entries
+
+    entries = read_entries()
+    if tool:
+        entries = [e for e in entries if e.get("tool") == tool]
+    if status:
+        entries = [e for e in entries if e.get("status") == status]
+    entries = entries[-limit:] if limit > 0 else entries
+    if as_json:
+        for entry in entries:
+            print(json.dumps(entry, ensure_ascii=False))
+        return 0
+    if not entries:
+        print(f"Dziennik jest pusty ({log_dir()}).")
+        return 0
+    for e in entries:
+        ts = str(e.get("ts", ""))[:19].replace("T", " ")
+        label = _STATUS_LABEL.get(str(e.get("status")), str(e.get("status")))
+        args = json.dumps(e.get("args", {}), ensure_ascii=False)
+        if len(args) > 100:
+            args = args[:99] + "…"
+        ms = f" {e['ms']} ms" if "ms" in e else ""
+        print(f"{ts}  {e.get('source', '?'):5} {label:9} {e.get('tool', '?')} {args}{ms}")
+    print(f"({len(entries)} wpisów; pliki w {log_dir()})")
     return 0

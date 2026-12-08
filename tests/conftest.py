@@ -95,7 +95,13 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     monkeypatch.setenv("DIY_HOME", str(home))
     # Szeroki terminal, żeby Rich nie łamał tekstu pomocy w ramkach (CI ma np. 80 kolumn).
     monkeypatch.setenv("COLUMNS", "200")
-    for var in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE"):
+    for var in (
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_API_BASE",
+        "ANTHROPIC_API_KEY",
+        "MISTRAL_API_KEY",
+    ):
         monkeypatch.delenv(var, raising=False)
     # Proxy i certyfikaty z komputera dewelopera lub CI nie mogą wpływać na testy.
     for var in list(os.environ):

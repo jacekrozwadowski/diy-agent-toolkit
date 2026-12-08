@@ -7,7 +7,7 @@ import sys
 import traceback
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, ParamSpec
+from typing import TYPE_CHECKING, Annotated, ParamSpec
 
 import typer
 
@@ -98,3 +98,47 @@ def registry_notes(registry: Registry) -> list[str]:
             "bo katalog nie jest zaufany. Zaufaj mu poleceniem: diy tools trust"
         )
     return notes
+
+
+# --- bezpieczeństwo: opcje wspólne dla czatu i diy run (F-40, F-41) ---
+
+ShellOpt = Annotated[
+    bool | None,
+    typer.Option(
+        "--shell/--no-shell",
+        help="Włącz lub wyłącz komendy powłoki agenta (domyślnie wg [shell] w config.toml).",
+        show_default=False,
+        rich_help_panel="Bezpieczeństwo",
+    ),
+]
+AddDirOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--add-dir",
+        metavar="KATALOG",
+        help="Daj agentowi odczyt katalogu spoza workspace (widoczny jako /zewn/<nazwa>/).",
+        rich_help_panel="Bezpieczeństwo",
+    ),
+]
+AddDirWriteOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--add-dir-write",
+        metavar="KATALOG",
+        help="Jak --add-dir, ale z prawem zapisu.",
+        rich_help_panel="Bezpieczeństwo",
+    ),
+]
+
+
+def apply_security(
+    settings: Settings,
+    shell: bool | None,
+    add_dir: list[str] | None,
+    add_dir_write: list[str] | None,
+) -> Settings:
+    """Ustawienia z config.toml uzupełnione o opcje wiersza poleceń."""
+    from dataclasses import replace
+
+    security = settings.security.with_shell(shell).with_dirs(add_dir or (), add_dir_write or ())
+    return replace(settings, security=security)

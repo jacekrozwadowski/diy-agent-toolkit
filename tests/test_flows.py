@@ -596,3 +596,50 @@ def test_discover_flows_respects_trust(workspace: Path, isolated_env: Path) -> N
         find_flow("nie-ma", workspace)
     assert find_flow("globalny", workspace).name == "globalny"
     assert find_flow(".diy/flows/py.py:drugi", workspace).name == "drugi"
+
+
+# --- komendy powłoki w krokach agenta (etap 4b, F-41) ---
+
+
+def _enable_shell(home: Path, allow: str = '["echo ala"]') -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(
+        f"[shell]\nenabled = true\nallow = {allow}\n", encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(("approve", "kot_runs"), [("", False), ("approve: [shell]\n", True)])
+def test_agent_step_shell_allowlist_or_approval(
+    workspace: Path, registry: Registry, isolated_env: Path, approve: str, kot_runs: bool
+) -> None:
+    _enable_shell(isolated_env)
+    model = fake_model(
+        tool_call("shell", "c1", command="echo ala"),
+        tool_call("shell", "c2", command="echo kot"),
+        "Gotowe",
+    )
+    path = write(
+        workspace / "f.yaml",
+        approve + "steps:\n  - id: k\n    agent: default\n    prompt: Uruchom\n",
+    )
+    result = engine(workspace, registry, model).run(load_flow(path))
+    # Komenda spoza listy nie przerywa przebiegu (kod 4): agent dostaje odmowę.
+    assert result.ok, result.error
+    outputs = [m.content for m in model.prompts[-1] if m.type == "tool"]
+    assert "ala" in str(outputs[0])
+    assert ("Odrzucono" in str(outputs[1])) is not kot_runs
+    from diy_agent_toolkit.core import toollog
+
+    assert [e["source"] for e in toollog.read_entries()] == ["flow", "flow"]
+
+
+def test_tool_step_is_logged(workspace: Path, registry: Registry) -> None:
+    from diy_agent_toolkit.core import toollog
+
+    path = write(
+        workspace / "f.yaml", "steps:\n  - id: a\n    tool: powitaj\n    with: {imie: Ala}\n"
+    )
+    assert engine(workspace, registry).run(load_flow(path)).ok
+    entries = toollog.read_entries()
+    assert [(e["tool"], e["source"], e["status"]) for e in entries] == [("powitaj", "flow", "ok")]
+    assert entries[0]["agent"] == "f"

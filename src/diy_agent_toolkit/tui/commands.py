@@ -83,9 +83,18 @@ def tools_text(session: ChatSession) -> str:
     note = "* wymaga zatwierdzenia"
     if session.always_allowed:
         note += f"; zatwierdzone na stałe w tej sesji: {', '.join(sorted(session.always_allowed))}"
+    if session.always_commands:
+        note += f"; komendy zatwierdzone w tej sesji: {', '.join(sorted(session.always_commands))}"
     if session.read_only:
         note += "; tryb tylko do odczytu"
     lines = [f"Narzędzia: {', '.join(marked)}", note]
+    security = session.settings.security
+    if security.shell.enabled:
+        allow = ", ".join(security.shell.allow) or "(pusta)"
+        lines.append(f"Powłoka włączona; bez pytania: {allow}")
+    for extra in security.dirs:
+        mode = "zapis" if extra.write else "odczyt"
+        lines.append(f"Katalog {extra.mount} ({mode}): {extra.path}")
     skills = [s.name for s in session.resolved.skills]
     if skills:
         lines.append(f"Skille: {', '.join(skills)}")

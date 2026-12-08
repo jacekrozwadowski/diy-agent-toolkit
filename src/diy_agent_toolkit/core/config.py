@@ -22,6 +22,7 @@ from typing import Any
 
 from diy_agent_toolkit.core.errors import ConfigError
 from diy_agent_toolkit.core.network import NetworkSettings, network_from_dict
+from diy_agent_toolkit.core.security import SecuritySettings, security_from_config
 
 CONFIG_FILE = "config.toml"
 ENV_FILE = ".env"
@@ -127,6 +128,8 @@ class Settings:
     # użytkownika i projektu (projekt może tylko ukrywać, nie zmienia sieci).
     user_mcp_server: Mapping[str, Any] = field(default_factory=dict)
     project_mcp_server: Mapping[str, Any] = field(default_factory=dict)
+    # Komendy powłoki, katalogi poza workspace i dziennik narzędzi (F-40..F-42).
+    security: SecuritySettings = field(default_factory=SecuritySettings)
 
     def profile(self, name: str | None = None) -> Profile:
         """Zwraca profil o podanej nazwie albo domyślny."""
@@ -210,6 +213,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
     sources: list[Path] = []
     mcp: dict[str, dict[str, Mapping[str, Any]]] = {"user": {}, "project": {}}
     mcp_server: dict[str, Mapping[str, Any]] = {"user": {}, "project": {}}
+    raw: dict[str, tuple[dict[str, Any], Path | None]] = {"user": ({}, None), "project": ({}, None)}
 
     paths = [("user", user_config_path())]
     if workspace is not None:
@@ -220,6 +224,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
             continue
         data = _read_toml(path)
         sources.append(path)
+        raw[scope] = (data, path)
         mcp[scope] = _mcp_section(data, path)
         raw_server = data.get("mcp_server", {})
         if not isinstance(raw_server, dict):
@@ -240,6 +245,12 @@ def load_settings(workspace: Path | None = None) -> Settings:
                 raise ConfigError(f"W pliku {path} profil {name!r} musi być tabelą TOML.")
             profiles[name] = _profile_from_dict(name, pdata, profiles.get(name))
 
+    security = security_from_config(
+        raw["user"][0],
+        raw["project"][0],
+        user_path=raw["user"][1],
+        project_path=raw["project"][1],
+    )
     return Settings(
         default_profile=default_profile,
         profiles=profiles,
@@ -249,6 +260,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
         project_mcp=mcp["project"],
         user_mcp_server=mcp_server["user"],
         project_mcp_server=mcp_server["project"],
+        security=security,
     )
 
 

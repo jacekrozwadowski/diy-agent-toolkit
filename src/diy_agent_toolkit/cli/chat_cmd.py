@@ -11,7 +11,16 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 
 from diy_agent_toolkit import COMMAND_NAME
-from diy_agent_toolkit.cli._common import eprint, guarded, load_cli_registry, registry_notes
+from diy_agent_toolkit.cli._common import (
+    AddDirOpt,
+    AddDirWriteOpt,
+    ShellOpt,
+    apply_security,
+    eprint,
+    guarded,
+    load_cli_registry,
+    registry_notes,
+)
 from diy_agent_toolkit.core.errors import ConfigError
 
 if TYPE_CHECKING:
@@ -104,6 +113,9 @@ def chat(
         str,
         typer.Option("--agent", "-a", help="Agent z .diy/agents/<nazwa>.toml (domyślnie default)."),
     ] = "default",
+    shell: ShellOpt = None,
+    add_dir: AddDirOpt = None,
+    add_dir_write: AddDirWriteOpt = None,
 ) -> int:
     from diy_agent_toolkit.core import config, providers
     from diy_agent_toolkit.core.builder import pick_profile
@@ -111,11 +123,18 @@ def chat(
 
     workspace = _workspace(workspace_opt)
     config.load_env_files(workspace)
-    settings = config.load_settings(workspace)
+    settings = apply_security(config.load_settings(workspace), shell, add_dir, add_dir_write)
     registry = load_cli_registry(workspace, settings, ask=True)
     profile: Profile = pick_profile(settings, registry.agent(agent_name), profile_name, model_name)
     providers.require_api_key(profile)
     notes = registry_notes(registry)
+    security = settings.security
+    if security.shell.enabled:
+        allow = ", ".join(security.shell.allow) or "pusta"
+        notes.append(f"Powłoka włączona: komendy spoza listy pytają o zgodę (lista: {allow}).")
+    for extra in security.dirs:
+        mode = "zapis" if extra.write else "odczyt"
+        notes.append(f"Dostęp poza workspace ({mode}): {extra.path} jako {extra.mount}")
 
     store = ThreadStore()
     try:

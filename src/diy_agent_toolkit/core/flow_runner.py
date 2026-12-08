@@ -41,6 +41,7 @@ from diy_agent_toolkit.core.flows import (
     load_python_module,
 )
 from diy_agent_toolkit.core.runner import ToolCall
+from diy_agent_toolkit.core.security import SHELL_TOOL
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Profile, Settings
@@ -512,14 +513,29 @@ class FlowEngine:
         if entry.risky and not _approved(entry.name, self._approvals(step)):
             call = ToolCall(name=entry.name, args=dict(args))
             if self._ask_approval(step, [call]):
-                return self.registry.invoke(entry.name, args)
+                return self._invoke(entry.name, args)
             raise ApprovalRequired(
                 f"Krok {step.id}: narzędzie {entry.name} wymaga zgody, a przepływ jej nie daje. "
                 "Przebieg przerwany bez wykonania narzędzia.",
                 hint=f"Dodaj w pliku przepływu: approve: [{entry.name}] "
                 "(dla całego przepływu albo tylko w tym kroku).",
             )
-        return self.registry.invoke(entry.name, args)
+        return self._invoke(entry.name, args)
+
+    def _invoke(self, name: str, args: dict[str, Any]) -> Any:
+        """Narzędzie bez modelu, z wpisem w dzienniku narzędzi (F-42)."""
+        from diy_agent_toolkit.core.toollog import logged_call
+
+        flow = self._flow.name if self._flow is not None else None
+        return logged_call(
+            lambda: self.registry.invoke(name, args),
+            enabled=self.settings.security.tool_log,
+            source="flow",
+            tool=name,
+            args=args,
+            workspace=self.workspace,
+            agent=flow,
+        )
 
     def _ask_approval(self, step: Step, calls: list[ToolCall]) -> bool:
         """Pyta człowieka (przez klienta MCP) o zgodę; bez ``approver`` zawsze nie."""
@@ -606,9 +622,14 @@ class FlowEngine:
             settings=self.settings,
             model_factory=self._chat_model,
             read_only=step.read_only,
+            log_source="flow",
         )
         patterns = self._approvals(step)
         need = [t for t in resolved.approval_tools() if not _approved(t, patterns)]
+        # Komendy powłoki (F-41): approve: [shell] daje zgodę na wszystkie, bez niej
+        # działają tylko komendy z listy dozwolonych; przepływ nie przerywa się na nich.
+        shell_mode = "allowlist" if SHELL_TOOL in need else "all"
+        need = [t for t in need if t not in (SHELL_TOOL, "execute")]
         if options.read_only:
             need = [t for t in need if t not in _WRITE_TOOLS]
         granted = [t for t in resolved.approval_tools() if t not in need]
@@ -617,6 +638,7 @@ class FlowEngine:
         options = replace(
             options,
             approval_tools=tuple(need),
+            shell_mode=shell_mode,
             system_prompt=options.system_prompt + flow_prompt(granted),
         )
         checkpointer = None

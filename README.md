@@ -226,7 +226,7 @@ diy run -C ścieżka/do/projektu "..."        # inny katalog roboczy
 echo "zadanie" | diy run -                  # zadanie ze standardowego wejścia
 ```
 
-Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane), nie może czytać ani zmieniać plików `.env` i nie uruchamia komend powłoki. Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
+Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane) i nie może czytać ani zmieniać plików `.env`. Komendy powłoki i katalogi spoza workspace włącza się osobno (zob. [Bezpieczeństwo](#7-bezpieczeństwo-komendy-powłoki-katalogi-i-dziennik-działa-od-etapu-4)). Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
 
 #### Przepływy (działa od etapu 3)
 
@@ -272,7 +272,7 @@ diy flow schedule kursy --at 7:30 --days pn,wt,sr,cz,pt   # wpis crontab albo sc
 diy flow schedule kursy --every 15m --system all          # oba warianty naraz
 ```
 
-Przepływ działa bez człowieka: nic nie pyta w terminalu. Narzędzie lub operacja agenta, która w czacie czeka na zgodę (np. zapis pliku), musi mieć zgodę w pliku (`approve: [write_file]`, dla całego przepływu albo w kroku; działają wzorce `*`). Bez niej przebieg zatrzymuje się przed wykonaniem tej operacji z kodem 4 i podpowiedzią, co dopisać. Kody wyjścia przepływu: 0 sukces, 1 błąd kroku, 2 błąd w pliku, parametrach lub konfiguracji, 3 błąd dostawcy modelu, 4 brak zgody, 130 przerwanie.
+Przepływ działa bez człowieka: nic nie pyta w terminalu. Narzędzie lub operacja agenta, która w czacie czeka na zgodę (np. zapis pliku), musi mieć zgodę w pliku (`approve: [write_file]`, dla całego przepływu albo w kroku; działają wzorce `*`). Bez niej przebieg zatrzymuje się przed wykonaniem tej operacji z kodem 4 i podpowiedzią, co dopisać. Wyjątkiem są komendy powłoki: bez `approve: [shell]` agent może uruchamiać tylko komendy z listy dozwolonych, a inne dostają odmowę, ale przebieg trwa dalej. Kody wyjścia przepływu: 0 sukces, 1 błąd kroku, 2 błąd w pliku, parametrach lub konfiguracji, 3 błąd dostawcy modelu, 4 brak zgody, 130 przerwanie.
 
 Każdy przebieg ma log w `~/.diy/runs/<data>-<przepływ>/run.json`: parametry, wejście, wynik, czas i liczbę prób każdego kroku, wywołania narzędzi agenta i wynik końcowy. Log zapisuje się po każdym kroku, więc po awarii widać, gdzie przebieg stanął.
 
@@ -366,6 +366,42 @@ cert = "C:/certs/serwer.pem"
 key = "C:/certs/serwer.key"
 # hosts = ["moj-komputer.firma.local"]          # dodatkowe nazwy w certyfikacie z toolkitu
 # allowed_hosts = ["moj-komputer.firma.local"]  # nagłówki Host przyjmowane poza localhostem
+```
+
+### 7. Bezpieczeństwo: komendy powłoki, katalogi i dziennik (działa od etapu 4)
+
+Domyślnie agent nie uruchamia komend i widzi tylko katalog roboczy. Więcej uprawnień daje się w pliku użytkownika `~/.diy/config.toml` albo opcjami `diy chat` i `diy run`. Plik projektu `.diy/config.toml` może je tylko wyłączyć (`[shell] enabled = false`), żeby obce repozytorium nie dało sobie dostępu do komputera.
+
+```toml
+[shell]
+enabled = true                              # narzędzie shell: komendy w katalogu roboczym
+allow = ["git status", "git diff*", "pytest*", "python -m pytest*"]   # bez pytania, * = dowolny ciąg
+timeout = 120                               # sekundy na jedną komendę
+
+[access]
+read = ["D:/dane"]                          # agent widzi jako /zewn/dane/ (tylko odczyt)
+write = ["D:/wyniki"]                       # /zewn/wyniki/ (odczyt i zapis; w czacie zapis za zgodą)
+
+[log]
+tools = true                                # dziennik wywołań narzędzi (domyślnie włączony)
+```
+
+```bash
+diy chat --shell                            # powłoka tylko na tę rozmowę (lista allow z config.toml)
+diy run --add-dir D:/dane "Podsumuj pliki z /zewn/dane"
+diy run --add-dir-write D:/wyniki --shell "Uruchom testy i zapisz raport w /zewn/wyniki"
+```
+
+- **W czacie** każda komenda spoza listy `allow` czeka na zgodę (t / n / z = zawsze ta sama komenda w tej sesji). Komendy, które sklejają kilka poleceń albo przekierowują wyjście (`&&`, `|`, `;`, `>`, `` ` ``, `$(...)`), zawsze pytają, nawet gdy zaczynają się od dozwolonej: `git status && del x` nie przejdzie jako `git status*`.
+- **W `diy run` i w przepływach** nikt nie zatwierdza, więc działają tylko komendy z listy; inne agent dostaje z odmową. W przepływie `approve: [shell]` daje zgodę na wszystkie komendy.
+- Komendy działają w powłoce systemu (Windows: `cmd.exe`, macOS i Linux: `sh`) z katalogiem roboczym jako bieżącym, **bez piaskownicy**: mają prawa Twojego konta. Nie widzą kluczy API, tokenów ani haseł proxy ze zmiennych środowiskowych.
+- Katalogi spoza workspace agent widzi pod `/zewn/<nazwa>/` (nazwa to ostatni człon ścieżki). Pliki `.env` są w nich tak samo zablokowane.
+- **Dziennik**: każde wywołanie narzędzia (czat, `diy run`, przepływy, serwer MCP, `diy tools test`), także odrzucone, to linia JSON w `~/.diy/logs/tools-RRRR-MM.jsonl`: czas, źródło, narzędzie, argumenty (długie skrócone, wartości typu `api_key`, `token`, `password` zamaskowane), wynik i czas trwania.
+
+```bash
+diy tools log                               # ostatnie 20 wpisów
+diy tools log -n 100 --tool shell           # tylko komendy powłoki
+diy tools log --status rejected --json      # odrzucone, jako JSON
 ```
 
 ## Rozwój

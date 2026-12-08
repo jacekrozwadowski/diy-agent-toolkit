@@ -1022,7 +1022,9 @@ def _check_step(
             if step.read_only or resolved.definition.read_only:
                 tools = [t for t in tools if t not in ("write_file", "edit_file")]
             need = [
-                t for t in tools if not _approved(t, patterns) and t not in ("delete", "execute")
+                t
+                for t in tools
+                if not _approved(t, patterns) and t not in ("delete", "execute", "shell")
             ]
             if need:
                 report.warnings.append(

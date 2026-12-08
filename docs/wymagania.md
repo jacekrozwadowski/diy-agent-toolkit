@@ -39,9 +39,9 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-33 | `diy doctor` sprawdza wersję Pythona, zależności, klucze i połączenie z modelem. | Powinien |
 | F-34 | Praca za proxy firmowym: adres proxy i lista adresów bez proxy (NO_PROXY) w sekcji `[network]` konfiguracji, login i hasło do proxy w `.env` (nigdy w TOML, maskowane w komunikatach), certyfikaty z systemowego magazynu lub z pliku CA (proxy z inspekcją HTTPS). Zmienne `HTTPS_PROXY`/`NO_PROXY` działają, gdy konfiguracja nie podaje proxy. `diy init` pyta o te ustawienia. | Musi |
 | **Bezpieczeństwo** |  |  |
-| F-40 | Agent widzi tylko workspace; dostęp poza nim wymaga jawnej zgody (mechanizm `permissions` deepagents). | Musi |
-| F-41 | Komendy powłoki wyłączone domyślnie; włączane w profilu, każda wymaga zatwierdzenia, chyba że jest na liście dozwolonych. | Musi |
-| F-42 | Dziennik wszystkich wywołań narzędzi w pliku lokalnym. | Powinien |
+| F-40 | Agent widzi tylko workspace; dostęp poza nim wymaga jawnej zgody (mechanizm `permissions` deepagents). Zgoda to sekcja `[access]` w pliku użytkownika albo `--add-dir` / `--add-dir-write`; katalogi widoczne jako `/zewn/<nazwa>/`, domyślnie tylko do odczytu. | Musi |
+| F-41 | Komendy powłoki wyłączone domyślnie; włączane w konfiguracji użytkownika (`[shell]`) lub opcją `--shell`, każda wymaga zatwierdzenia, chyba że jest na liście dozwolonych (komendy sklejane i z przekierowaniem zawsze pytają). Bez człowieka (`diy run`, przepływy) działają tylko komendy z listy albo zatwierdzone w pliku przepływu (`approve: [shell]`). Komendy nie dostają kluczy API ani haseł. | Musi |
+| F-42 | Dziennik wszystkich wywołań narzędzi w pliku lokalnym (`~/.diy/logs/tools-RRRR-MM.jsonl`, bez sekretów), także odrzuconych; podgląd `diy tools log`. | Powinien |
 
 **Automatyzacje (pliki przepływów)**
 

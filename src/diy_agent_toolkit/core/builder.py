@@ -73,6 +73,7 @@ class ResolvedAgent:
         model_factory: ModelFactory,
         read_only: bool = False,
         approval: bool = False,
+        log_source: str | None = None,
     ) -> AgentOptions:
         subagents = []
         for sub, tools, skills in self.subagents:
@@ -98,6 +99,10 @@ class ResolvedAgent:
             skills=self.skills,
             subagents=tuple(subagents),
             name=self.definition.name,
+            security=settings.security,
+            # Czat pyta o komendy spoza listy dozwolonych; bez człowieka działa tylko lista.
+            shell_mode="ask" if approval else "allowlist",
+            log_source=log_source or ("chat" if approval else "run"),
         )
 
 

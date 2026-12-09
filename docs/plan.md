@@ -1,6 +1,6 @@
 # DIY Agent Toolkit: plan działania
 
-4 grudnia 2026 · @kursantbnp11
+4 grudnia 2026
 
 > Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 5 grudnia 2026.
 

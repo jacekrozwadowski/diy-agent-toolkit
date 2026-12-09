@@ -12,6 +12,19 @@ jako ryzykowne, więc w czacie każde jego wywołanie czeka na zatwierdzenie (F-
 
 ``mcp=False`` ukrywa narzędzie przed serwerem ``diy mcp`` (F-61).
 
+``http_client()`` daje klienta httpx z ustawieniami sieci toolkitu (proxy firmowe,
+certyfikaty z sekcji [network], F-34), żeby własne narzędzia działały za proxy::
+
+    from diy_agent_toolkit import http_client, tool
+
+    @tool
+    def kurs(waluta: str) -> float:
+        \"\"\"Kurs średni NBP.\"\"\"
+        with http_client() as client:
+            r = client.get(f"https://api.nbp.pl/api/exchangerates/rates/a/{waluta}/?format=json")
+            r.raise_for_status()
+            return r.json()["rates"][0]["mid"]
+
 Zwykłe ``from langchain_core.tools import tool`` też działa (narzędzie bez zatwierdzania).
 """
 
@@ -49,4 +62,26 @@ def tool(*args: Any, risky: bool = False, mcp: bool = True, **kwargs: Any) -> An
     return decorator
 
 
-__all__ = ["MCP_KEY", "RISKY_KEY", "tool"]
+def http_client(timeout: float = 30.0) -> Any:
+    """Klient ``httpx.Client`` z proxy i certyfikatami z ``~/.diy/config.toml`` ([network]).
+
+    Login i hasło do proxy pochodzą z ``~/.diy/.env`` (DIY_PROXY_USER, DIY_PROXY_PASSWORD).
+    Bez ustawień [network] działa jak zwykły ``httpx.Client`` (zmienne HTTPS_PROXY itd.).
+    Używaj w bloku ``with``, żeby zamknąć połączenia.
+    """
+    import httpx
+
+    from diy_agent_toolkit.core import config
+    from diy_agent_toolkit.core.network import _client_kwargs
+
+    config.load_env_files()
+    try:
+        network = config.load_settings().network
+    except Exception:
+        network = None
+    if network is None or network.is_default:
+        return httpx.Client(timeout=timeout, follow_redirects=True)
+    return httpx.Client(**_client_kwargs(network, timeout), follow_redirects=True)
+
+
+__all__ = ["MCP_KEY", "RISKY_KEY", "http_client", "tool"]

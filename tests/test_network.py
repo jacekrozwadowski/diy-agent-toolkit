@@ -363,3 +363,31 @@ def test_init_help_has_network_panel(capsys: pytest.CaptureFixture[str]) -> None
     out = plain(capsys.readouterr().out)
     assert "Sieć i proxy" in out
     assert "--proxy-user" in out
+
+
+@pytest.mark.parametrize("proxy_server", [("jan", "tajne")], indirect=True)
+def test_sdk_http_client_uses_network_settings(
+    isolated_env: Path, proxy_server: FakeProxy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from diy_agent_toolkit import http_client
+
+    isolated_env.mkdir(parents=True, exist_ok=True)
+    (isolated_env / "config.toml").write_text(
+        f'[network]\nproxy = "{proxy_server.url}"\n', encoding="utf-8"
+    )
+    (isolated_env / ".env").write_text(
+        "DIY_PROXY_USER=jan\nDIY_PROXY_PASSWORD=tajne\n", encoding="utf-8"
+    )
+    with http_client(timeout=5) as client:
+        r = client.post("http://api.example.pl/v1/chat/completions", json={})
+    assert r.status_code == 200
+    assert proxy_server.seen[0][0] == "http://api.example.pl/v1/chat/completions"
+    assert proxy_server.seen[0][1] == "Basic " + base64.b64encode(b"jan:tajne").decode()
+
+
+def test_sdk_http_client_without_settings(isolated_env: Path) -> None:
+    from diy_agent_toolkit import http_client
+
+    with http_client() as client:
+        assert isinstance(client, httpx.Client)
+        assert client.follow_redirects

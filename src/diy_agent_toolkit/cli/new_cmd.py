@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from string import Template
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -35,6 +35,25 @@ WorkspaceOpt = Annotated[
     typer.Option("--workspace", "-C", help="Katalog projektu (domyślnie bieżący)."),
 ]
 ForceOpt = Annotated[bool, typer.Option("--force", help="Nadpisz istniejące pliki.")]
+DescriptionOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--opis",
+        "--description",
+        help="Opis słowny: plik napisze agent-konstruktor (wymaga modelu).",
+    ),
+]
+ProfileOpt = Annotated[
+    str | None, typer.Option("--profile", "-p", help="Profil modelu dla --opis.")
+]
+YesOpt = Annotated[
+    bool,
+    typer.Option(
+        "--yes",
+        "-y",
+        help="Nie pytaj przed uruchomieniem testów kodu napisanego przez model.",
+    ),
+]
 
 
 @dataclass(frozen=True)
@@ -97,10 +116,19 @@ def _report(target: Target, files: list[Path], steps: list[str]) -> None:
         print(f"  {number}. {step}")
 
 
-@app.command("tool", help="Narzędzie: funkcja Pythona z @tool i test.")
+@app.command(
+    "tool",
+    help="Narzędzie: funkcja Pythona z @tool i test; z --opis pisze je agent-konstruktor "
+    "i uruchamia testy.",
+    epilog='Przykład: diy new tool kurs_walut --opis "Pobiera średni kurs waluty z API NBP '
+    'dla podanego kodu, np. EUR"',
+)
 @guarded
 def new_tool(
     name: Annotated[str, typer.Argument(help="Nazwa, np. kurs_walut (litery, cyfry, _).")],
+    description: DescriptionOpt = None,
+    profile_name: ProfileOpt = None,
+    yes: YesOpt = False,
     global_: GlobalOpt = False,
     workspace: WorkspaceOpt = None,
     force: ForceOpt = False,
@@ -116,6 +144,25 @@ def new_tool(
     target = _target(global_, workspace, TOOLS_DIR)
     tool_path = target.base / f"{func}.py"
     test_path = target.base / f"test_{func}.py"
+    if description:
+        existing = [p for p in (tool_path, test_path) if p.exists()]
+        if existing and not force:
+            names = ", ".join(str(p) for p in existing)
+            raise ConfigError(f"Plik już istnieje: {names}.", hint="Nadpisanie: dodaj --force.")
+        code, test_code, example = _build_tool_files(func, description, target, profile_name, yes)
+        _write({tool_path: code, test_path: test_code}, force=True)
+        _trust_project(target)
+        _report(
+            target,
+            [tool_path, test_path],
+            [
+                f"Przejrzyj kod w {target.show(tool_path)} (napisał go model; testy przeszły)",
+                f"Wypróbuj bez modelu: {COMMAND_NAME} tools test {func} {example}".rstrip(),
+                f'Użyj: {COMMAND_NAME} (czat) albo {COMMAND_NAME} run "...": agent widzi '
+                "narzędzie automatycznie",
+            ],
+        )
+        return 0
     values = {"name": func, "func": func, "module": func}
     _write(
         {
@@ -139,10 +186,18 @@ def new_tool(
     return 0
 
 
-@app.command("skill", help="Skill: katalog z SKILL.md (instrukcje dla agenta) i przykładem.")
+@app.command(
+    "skill",
+    help="Skill: katalog z SKILL.md (instrukcje dla agenta) i przykładem; z --opis pisze "
+    "go agent-konstruktor.",
+    epilog='Przykład: diy new skill notatka-ze-spotkania --opis "Zamienia surowe notatki '
+    'ze spotkania w podsumowanie z decyzjami i zadaniami"',
+)
 @guarded
 def new_skill(
     name: Annotated[str, typer.Argument(help="Nazwa, np. raport-tygodniowy (litery, cyfry, -).")],
+    description: DescriptionOpt = None,
+    profile_name: ProfileOpt = None,
     global_: GlobalOpt = False,
     workspace: WorkspaceOpt = None,
     force: ForceOpt = False,
@@ -160,6 +215,23 @@ def new_skill(
     skill_path = folder / SKILL_FILE
     example_path = folder / "przyklad.md"
     title = skill.replace("-", " ").capitalize()
+    if description:
+        if skill_path.exists() and not force:
+            raise ConfigError(
+                f"Plik już istnieje: {skill_path}.", hint="Nadpisanie: dodaj --force."
+            )
+        text = _build_skill_text(skill, description, target, profile_name)
+        _write({skill_path: text}, force=True)
+        _report(
+            target,
+            [skill_path],
+            [
+                f"Przejrzyj {target.show(skill_path)} (napisał go model)",
+                f"Sprawdź: {COMMAND_NAME} tools list",
+                f"Użyj: {COMMAND_NAME} (czat); agent sięga po skill, gdy pasuje do zadania",
+            ],
+        )
+        return 0
     _write(
         {
             skill_path: _render("SKILL.md.tmpl", name=skill, title=title),
@@ -281,6 +353,107 @@ def new_flow(
     _trust_project(target)
     _report(target, [path], steps)
     return 0
+
+
+def _builder_model(target: Target, profile_name: str | None) -> tuple[Any, Any, Any]:
+    """Model dla agenta-konstruktora: (model, profil, ustawienia)."""
+    from diy_agent_toolkit.core import config, providers
+
+    root = target.project
+    config.load_env_files(root)
+    settings = config.load_settings(root)
+    profile = settings.profile(profile_name)
+    return providers.build_chat_model(profile, settings.network), profile, settings
+
+
+def _friendly(exc: Exception, profile: Any, settings: Any) -> Exception:
+    from diy_agent_toolkit.core import providers
+
+    friendly = providers.describe_provider_error(exc, profile, settings.network)
+    return friendly if friendly is not None else exc
+
+
+def _build_tool_files(
+    name: str, description: str, target: Target, profile_name: str | None, yes: bool
+) -> tuple[str, str, str]:
+    """Agent-konstruktor (F-15): model pisze narzędzie i test, toolkit uruchamia testy."""
+    import sys
+
+    from diy_agent_toolkit.cli._common import ask_yes_no
+    from diy_agent_toolkit.core.tool_builder import ToolBuild, build_tool, example_args
+
+    if not yes:
+        if not sys.stdin.isatty():
+            raise ConfigError(
+                "Agent-konstruktor uruchamia testy kodu napisanego przez model, a nie ma "
+                "kogo zapytać o zgodę.",
+                hint="Dodaj --yes, jeśli się zgadzasz.",
+            )
+        print(
+            "Agent-konstruktor napisze kod narzędzia i testy, a toolkit uruchomi je na tym "
+            "komputerze (osobny proces, bez kluczy API w środowisku)."
+        )
+        if not ask_yes_no("Kontynuować?"):
+            raise ConfigError("Przerwano na prośbę użytkownika.")
+    model, profile, settings = _builder_model(target, profile_name)
+    workspace = target.project or Path.cwd()
+
+    def progress(attempt: int, build: ToolBuild) -> None:
+        passed = sum(1 for t in build.tests if t.get("ok"))
+        if build.ok:
+            print(f"Próba {attempt}: testy przeszły ({passed}).", file=sys.stderr)
+        else:
+            print(f"Próba {attempt}: {len(build.errors)} problemów, poprawiam…", file=sys.stderr)
+            for error in build.errors[:3]:
+                print(f"  - {error.splitlines()[-1][:160]}", file=sys.stderr)
+
+    print(f"Agent-konstruktor pisze narzędzie {name} (model {profile.model})…", file=sys.stderr)
+    try:
+        result = build_tool(model, description, name=name, workspace=workspace, on_attempt=progress)
+    except Exception as exc:
+        raise _friendly(exc, profile, settings) from exc
+    if not result.ok:
+        problems = "; ".join(e.splitlines()[-1] for e in result.errors[:3])
+        raise ConfigError(
+            f"Model nie napisał działającego narzędzia po {result.attempts} próbach: {problems}",
+            hint="Doprecyzuj opis (dane wejściowe, wynik, przykład) albo zacznij od szablonu: "
+            f"{COMMAND_NAME} new tool {name} (bez --opis).",
+        )
+    header = "# Narzędzie napisane przez agenta-konstruktora na podstawie opisu:\n"
+    header += "".join(f"#   {line}\n" for line in description.strip().splitlines())
+    return header + result.code, result.test_code, example_args(result.info)
+
+
+def _build_skill_text(name: str, description: str, target: Target, profile_name: str | None) -> str:
+    """Agent-konstruktor (F-15): model pisze SKILL.md, toolkit sprawdza nagłówek."""
+    import sys
+
+    from diy_agent_toolkit.core.tool_builder import SkillBuild, build_skill
+
+    model, profile, settings = _builder_model(target, profile_name)
+
+    def progress(attempt: int, build: SkillBuild) -> None:
+        if not build.ok:
+            print(f"Próba {attempt}: {'; '.join(build.errors)}; poprawiam…", file=sys.stderr)
+
+    print(f"Agent-konstruktor pisze skill {name} (model {profile.model})…", file=sys.stderr)
+    try:
+        result = build_skill(
+            model,
+            description,
+            name=name,
+            shell=settings.security.shell.enabled,
+            on_attempt=progress,
+        )
+    except Exception as exc:
+        raise _friendly(exc, profile, settings) from exc
+    if not result.ok:
+        raise ConfigError(
+            f"Model nie napisał poprawnego SKILL.md po {result.attempts} próbach: "
+            + "; ".join(result.errors),
+            hint=f"Doprecyzuj opis albo zacznij od szablonu: {COMMAND_NAME} new skill {name}.",
+        )
+    return result.text
 
 
 def _build_flow_text(

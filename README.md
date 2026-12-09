@@ -1,6 +1,6 @@
 # DIY Agent Toolkit
 
-> **Status: etap 3c (serwer MCP).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent|flow` i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP), `diy flow` (przepływy) oraz `diy mcp` (serwer MCP na stdio albo HTTPS). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> **Status: etap 4c (agent-konstruktor).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent|flow` (także z opisu słownego: `--opis`) i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP), `diy flow` (przepływy) oraz `diy mcp` (serwer MCP na stdio albo HTTPS). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
@@ -162,6 +162,30 @@ def wyslij_mail(do: str, tresc: str) -> str:
     """Wysyła e-mail."""
     ...
 ```
+
+Do zapytań HTTP w narzędziach używaj `http_client()`: to klient httpx z ustawieniami proxy i certyfikatów z sekcji `[network]` (F-34), więc narzędzie działa też w sieci firmowej:
+
+```python
+from diy_agent_toolkit import http_client, tool
+
+
+@tool
+def kurs_walut(waluta: Annotated[str, "Kod waluty, np. EUR"]) -> float:
+    """Zwraca średni kurs waluty w złotych (API NBP)."""
+    with http_client() as client:
+        r = client.get(f"https://api.nbp.pl/api/exchangerates/rates/a/{waluta}/?format=json")
+        r.raise_for_status()
+        return r.json()["rates"][0]["mid"]
+```
+
+**Agent-konstruktor** (F-15) pisze narzędzie albo skill na podstawie opisu słownego:
+
+```bash
+diy new tool kurs_walut --opis "Pobiera średni kurs waluty z API NBP dla kodu, np. EUR"
+diy new skill notatka-ze-spotkania --opis "Zamienia notatki ze spotkania w listę decyzji i zadań"
+```
+
+Dla narzędzia model pisze kod i testy, a toolkit uruchamia testy w osobnym procesie (limit 90 s, bez kluczy API w środowisku). Gdy coś nie przechodzi, błędy wracają do modelu, który poprawia pliki (do 4 prób). Zapisuje tylko narzędzie, którego testy przeszły; przed uruchomieniem kodu pyta o zgodę (`--yes` pomija pytanie, np. w skryptach). Dla skilla sprawdza nagłówek SKILL.md. Model wybierasz przez `-p profil`. Kod napisany przez model przejrzyj przed użyciem.
 
 Zwykłe `from langchain_core.tools import tool` też działa. Każdy plik `*.py` w katalogu narzędzi jest wczytywany; pomijane są pliki zaczynające się od `_` (moduły pomocnicze, które narzędzia mogą importować) i od `test_`.
 

@@ -1,6 +1,6 @@
 # DIY Agent Toolkit: wymagania systemu
 
-> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 5 grudnia 2026.
+> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 9 grudnia 2026.
 
 Cel, architektura i plan etapów: zob. [plan.md](plan.md).
 
@@ -28,6 +28,7 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-15 | Tryb „zbuduj mi narzędzie”: wbudowany agent-konstruktor pisze narzędzie lub skill na podstawie opisu słownego, uruchamia jego test i rejestruje je. | Powinien |
 | F-16 | `diy tools test <nazwa>` uruchamia narzędzie z podanymi argumentami bez modelu (szybkie sprawdzenie). | Powinien |
 | F-17 | Pamięć projektu w AGENTS.md wczytywana do każdej rozmowy. | Musi |
+| F-18 | Wbudowane narzędzie `read_pdf` (dodatek `[pdf]`) czyta PDF lokalnie i zwraca Markdown: tekst stron w kolejności czytania (pypdfium2), tabele z ramkami jako tabele Markdown (pdfplumber), z wyborem zakresu stron. To zapas dla słabszych modeli i modeli bez obsługi PDF: przy takim modelu `@plik.pdf` kieruje do `read_pdf` zamiast `read_file`. Strona bez warstwy tekstu (skan) daje komunikat zamiast treści. | Powinien |
 | **Uruchamianie** |  |  |
 | F-20 | Tryb wsadowy: `diy run <agent> "zadanie"` wykonuje zadanie bez TUI i wypisuje wynik (tekst lub JSON). | Musi |
 | F-21 | Zapis i wznawianie rozmów (wątków) między uruchomieniami. | Musi |
@@ -86,7 +87,7 @@ Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolki
 | N-01 | Nasz pakiet to czysty wheel `py3-none-any`: tylko kod Pythona i pliki danych, bez rozszerzeń w C. |
 | N-02 | Każda zależność obowiązkowa musi mieć gotowe wheele na Windows x64, macOS (arm64 i x64) i Linux x64 dla Pythona 3.11 do 3.14. CI sprawdza to przez `pip download --only-binary=:all:` dla każdej platformy. |
 | N-03 | Zero zewnętrznych programów: brak wymogu Node.js, Dockera, Gita, kompilatora ani bazy danych. Dane trzymane w SQLite (wbudowany w Pythona) i plikach. |
-| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[mistral``]`, `[keyring``]`, `[all]`. Integracje z OpenAI (langchain-openai) i Anthropic (langchain-anthropic, instalowany i tak przez deepagents) są w instalacji podstawowej; Mistral AI (langchain-mistralai) jest dodatkiem `[mistral]`. |
+| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[mistral``]`, `[pdf``]`, `[keyring``]`, `[all]`. Integracje z OpenAI (langchain-openai) i Anthropic (langchain-anthropic, instalowany i tak przez deepagents) są w instalacji podstawowej; Mistral AI (langchain-mistralai) jest dodatkiem `[mistral]`. |
 | N-05 | Wersje zależności przypięte zakresem (np. `deepagents>=0.7,<0.8`), bo deepagents jest przed 1.0 i zmienia API. |
 | N-06 | Możliwa instalacja offline: `pip download` tworzy katalog wheeli, `pip install --no-index --find-links` instaluje bez sieci. |
 | N-07 | Rozmiar instalacji do 60 MB (dziś cały stos to ok. 25 MB). |

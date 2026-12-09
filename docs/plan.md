@@ -2,7 +2,7 @@
 
 4 grudnia 2026
 
-> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 5 grudnia 2026.
+> Źródło: dokument referencyjny „DIY Agent Toolkit: plan działania i wymagania systemu” (https://claude.ai/artifact/7tqLRsg77gCdszYu12tFtq), stan z 9 grudnia 2026.
 
 Wymagania funkcjonalne (F-xx) i niefunkcjonalne (N-xx): zob. [wymagania.md](wymagania.md).
 
@@ -139,6 +139,7 @@ diy_agent_toolkit/
 | langchain-ollama | extra `[ollama]` | Modele lokalne |
 | langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
 | cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
+| pypdfium2, pdfplumber | extra `[pdf]` | Narzędzie `read_pdf` (F-18, etap 5): pypdfium2 (Apache/BSD, ok. 4 MB) szybko czyta tekst i wykrywa strony z liniami, pdfplumber (MIT, ciągnie pdfminer.six i Pillow) zamienia tabele z ramkami na Markdown. Gotowe wheele na 3 systemy. PyMuPDF odrzucony: licencja AGPL i ok. 65 MB |
 | keyring | extra `[keyring]` | Klucze w systemowym magazynie haseł |
 | pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
 
@@ -146,7 +147,7 @@ diy_agent_toolkit/
 
 Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trzech systemach, potem budujemy od rdzenia do interfejsu. Każdy etap kończy się działającą wersją, którą można zainstalować i wypróbować.
 
-**Wersja 1.0 w około 13 tygodni, w sześciu etapach**
+**Wersja 1.0 w około 14 tygodni, w sześciu etapach**
 
 | Etap | Czas | Zakres prac | Kamień milowy |
 | --- | --- | --- | --- |
@@ -155,7 +156,7 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 | Etap 2 · Interfejs terminalowy | ok. 2–3 tygodnie | Czat w Textual, strumieniowanie, panel kroków i zadań, zatwierdzanie z diffem, polecenia / | M2: pełna rozmowa z agentem w TUI, zapis i wznawianie wątków |
 | Etap 3 · Własne narzędzia, automatyzacje i serwer MCP | ok. 4 tygodnie | Rejestr tools/ i skills/, MCP, agenci TOML, diy new, przepływy YAML z logiem, serwer diy mcp (stdio oraz HTTPS z tokenem) | M3: własne narzędzie w 10 minut; przepływ działa z crona i jako narzędzie w kliencie MCP |
 | Etap 4 · Agent-konstruktor i bezpieczeństwo | ok. 2 tygodnie | Agent piszący narzędzia z opisu, uprawnienia, lista dozwolonych komend, dziennik, drugi dostawca | M4: agent tworzy i testuje działające narzędzie na podstawie opisu słownego |
-| Etap 5 · Wydanie 1.0 | ok. 1–2 tygodnie | Dokumentacja PL i EN, samouczek, diy doctor, testy na modelu lokalnym, publikacja wheela | M5: wydanie 1.0 spełnia wszystkie wymagania z priorytetem Musi |
+| Etap 5 · Wydanie 1.0 | ok. 2–3 tygodnie | Dokumentacja PL i EN, samouczek, diy doctor, narzędzie read_pdf (dodatek [pdf]), testy na modelu lokalnym, publikacja wheela | M5: wydanie 1.0 spełnia wszystkie wymagania z priorytetem Musi |
 
 Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach. Po 1.0 kandydaci do dalszych wersji to eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 
@@ -170,6 +171,7 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 - Odbiorca: osoba umiejąca napisać prostą funkcję w Pythonie, pracująca sama na swoim komputerze.
 - Decyzja z 4 grudnia 2026: pierwszy dostawca to OpenAI i serwery zgodne z jego API (LM Studio, vLLM, Ollama w trybie zgodności). Jedna integracja daje chmurę i model lokalny; kolejny dostawca dopiero w etapie 4.
 - Decyzja z 7 grudnia 2026: w etapie 4 dochodzą dwaj dostawcy: Anthropic (w instalacji podstawowej) i Mistral AI (dodatek `[mistral]`).
+- Decyzja z 9 grudnia 2026: lokalne czytanie PDF (F-18, narzędzie `read_pdf`) wchodzi do 1.0 w etapie 5 jako dodatek `[pdf]`.
 
 **Ryzyka**
 
@@ -178,6 +180,7 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 | deepagents (0.7.x) zmienia API między wersjami | Psują się nasze adaptery | Cienka warstwa adaptera, przypięty zakres wersji, test zgodności w CI co tydzień z najnowszą wersją |
 | Nowa zależność bez wheela na którejś platformie | Instalacja wymaga kompilatora | Kontrola `--only-binary` w CI dla każdej platformy przed wydaniem |
 | Model lokalny słabo wywołuje narzędzia | Agent nie działa na Ollamie | Lista sprawdzonych modeli, testy scenariuszy na modelu lokalnym |
+| PDF z tabelami bez ramek, nagłówkiem tabeli powtórzonym na kolejnej stronie lub zagnieżdżonymi komórkami | `read_pdf` oddaje tabelę jako zwykły tekst albo w kawałkach | Wtedy tekst strony w kolejności czytania; model multimodalny może czytać PDF bezpośrednio; testy na prawdziwych dokumentach (taryfy banku wypadły dobrze) |
 | Textual źle działa w starym terminalu Windows | Nieczytelny interfejs | Tryb uproszczony `--plain` |
 | Własne narzędzia to dowolny kod | Szkoda na komputerze użytkownika | Zatwierdzanie, ostrzeżenia, dziennik wywołań; brak automatycznego pobierania narzędzi z sieci |
 | Pokrywanie się z oficjalnym Deep Agents CLI | Projekt traci sens | Skupienie na tworzeniu narzędzi, scaffoldzie i agencie-konstruktorze |

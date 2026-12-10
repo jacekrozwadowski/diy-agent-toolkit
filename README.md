@@ -85,6 +85,18 @@ OPENAI_API_KEY=sk-...
 
 Profile `openai`, `anthropic`, `mistral`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
 
+#### Sprawdzenie instalacji: `diy doctor`
+
+Gdy coś nie działa, zacznij od `diy doctor`. Sprawdza wersję Pythona, zależności i dodatki (`[mcp]`, `[mistral]`, `[pdf]`), pliki konfiguracji, klucz API profilu (pokazuje tylko początek i koniec oraz to, skąd pochodzi), proxy i certyfikaty, katalog `~/.diy`, własne narzędzia projektu, a na końcu wysyła do modelu krótkie zapytanie testowe. Przy każdym problemie podaje, co zrobić.
+
+```bash
+diy doctor                 # profil domyślny, z testem połączenia
+diy doctor -p claude       # wybrany profil (można podać kilka razy)
+diy doctor --all           # wszystkie profile z konfiguracji
+diy doctor --offline       # bez sieci: bez testu modelu i serwerów MCP
+diy doctor --json          # wynik dla skryptów; kod wyjścia 1, gdy są błędy
+```
+
 ### Praca za proxy firmowym
 
 `diy init` pyta, czy łączysz się przez proxy, albo przyjmuje opcje:

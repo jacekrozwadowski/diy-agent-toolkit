@@ -30,6 +30,8 @@ dependencies = [
     "langchain-anthropic>=1.0,<2",
     # Zapis rozmów w SQLite (F-21); SQLite jest wbudowany w Pythona.
     "langgraph-checkpoint-sqlite>=3.1,<4",
+    # Porównanie wersji w `diy doctor` (i tak instalowane przez langchain-core).
+    "packaging>=23",
     "python-dotenv>=1.0,<2",
     # Pliki przepływów (F-50) i nagłówki skilli. Gotowe wheele na wszystkie systemy.
     "pyyaml>=6.0,<7",

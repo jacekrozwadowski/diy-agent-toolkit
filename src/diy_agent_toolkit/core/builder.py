@@ -74,6 +74,7 @@ class ResolvedAgent:
         read_only: bool = False,
         approval: bool = False,
         log_source: str | None = None,
+        pdf_mode: str = "model",
     ) -> AgentOptions:
         subagents = []
         for sub, tools, skills in self.subagents:
@@ -103,6 +104,7 @@ class ResolvedAgent:
             # Czat pyta o komendy spoza listy dozwolonych; bez człowieka działa tylko lista.
             shell_mode="ask" if approval else "allowlist",
             log_source=log_source or ("chat" if approval else "run"),
+            pdf_mode=pdf_mode,
         )
 
 

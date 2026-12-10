@@ -44,6 +44,9 @@ MEMORY_FILE = "AGENTS.md"
 # czeka na zgodę użytkownika (F-04). Komendy uruchamia narzędzie ``shell`` tylko z włączoną
 # powłoką (F-41), a te z listy dozwolonych czat zatwierdza sam. ``execute`` z deepagents
 # zostaje na liście na zapas: nasz backend go nie obsługuje.
+# Wbudowane narzędzie do czytania PDF (F-18, dodatek [pdf]).
+PDF_TOOL = "read_pdf"
+
 APPROVAL_TOOLS = ("write_file", "edit_file", "delete", "execute", SHELL_TOOL)
 
 # Pliki z sekretami, których agent nie może czytać ani zmieniać (N-20).
@@ -88,6 +91,8 @@ class AgentOptions:
     shell_mode: str = "allowlist"
     # Skąd wywołanie (do dziennika narzędzi): chat, run, flow, mcp.
     log_source: str = "run"
+    # Jak model czyta PDF-y (F-18): "model" (read_file) albo "text" (read_pdf).
+    pdf_mode: str = "model"
 
 
 def build_permissions(read_only: bool, security: SecuritySettings | None = None) -> list[Any]:
@@ -152,6 +157,86 @@ def shell_tool(workspace: Path, options: AgentOptions) -> Any:
             "timeout: opcjonalny limit w sekundach."
         ),
     )
+
+
+def resolve_virtual(path: str, workspace: Path, security: SecuritySettings) -> Path:
+    """Ścieżka agenta (``/dane/x.pdf``, ``/zewn/<nazwa>/x.pdf``) jako plik na dysku.
+
+    Tak jak backend plików: ``/`` to workspace, ścieżka nie może wyjść poza swój katalog.
+    """
+    raw = path.strip().replace("\\", "/")
+    if not raw.startswith("/"):
+        raw = "/" + raw.removeprefix("./")
+    parts = [p for p in raw.split("/") if p not in ("", ".")]
+    if any(p == ".." or p.startswith("~") for p in parts):
+        raise ValueError(f"Ścieżka {path!r} wychodzi poza workspace.")
+    root = workspace
+    for extra in security.dirs:
+        mount = [p for p in extra.mount.split("/") if p]
+        if parts[: len(mount)] == mount:
+            root, parts = extra.path, parts[len(mount) :]
+            break
+    root = root.resolve()
+    target = root.joinpath(*parts).resolve()
+    if target != root and not target.is_relative_to(root):
+        raise ValueError(f"Ścieżka {path!r} wychodzi poza workspace.")
+    return target
+
+
+def pdf_tool(workspace: Path, options: AgentOptions) -> Any:
+    """Narzędzie ``read_pdf`` (F-18): PDF jako Markdown, czytany lokalnie (dodatek [pdf])."""
+    from langchain_core.tools import StructuredTool
+
+    from diy_agent_toolkit.core import pdf as pdflib
+    from diy_agent_toolkit.core.mentions import is_secret
+
+    def read_pdf(file_path: str, pages: str | None = None) -> str:
+        try:
+            target = resolve_virtual(file_path, workspace, options.security)
+        except ValueError as exc:
+            return f"Błąd: {exc}"
+        if is_secret(target.name):
+            return f"Błąd: brak dostępu do {file_path}."
+        if not target.is_file():
+            return f"Błąd: nie ma pliku {file_path}. Sprawdź ścieżkę przez ls lub glob."
+        try:
+            result = pdflib.read_pdf(target, pages)
+        except pdflib.PdfError as exc:
+            return f"Błąd: {exc.message}" + (f" {exc.hint}" if exc.hint else "")
+        return result.markdown(title=file_path)
+
+    return StructuredTool.from_function(
+        read_pdf,
+        name=PDF_TOOL,
+        description=(
+            "Czyta plik PDF z workspace i zwraca jego treść jako Markdown: tekst stron "
+            "w kolejności czytania, tabele jako tabele Markdown. file_path: ścieżka do pliku "
+            '(np. /dane/umowa.pdf). pages: opcjonalny zakres stron, np. "1-3", "2,5" albo '
+            '"10-" (od 10 do końca); bez niego wszystkie strony, ale długi wynik jest '
+            "obcinany i podaje, które strony doczytać. Nie rozpoznaje tekstu ze skanów."
+        ),
+    )
+
+
+def pdf_note(options: AgentOptions, available: bool) -> str:
+    """Dopisek do promptu o czytaniu PDF-ów (F-18)."""
+    if options.pdf_mode == "text":
+        if available:
+            return (
+                "PDF-y czytaj wyłącznie narzędziem read_pdf (zwraca tekst i tabele jako "
+                "Markdown), nigdy read_file: ten model nie odczyta PDF-a przez read_file. "
+                "Długie dokumenty czytaj partiami stron (parametr pages)."
+            )
+        return (
+            "Ten model nie odczyta PDF-ów (ani przez read_file). Gdy zadanie wymaga PDF-a, "
+            'powiedz, że trzeba doinstalować dodatek: pip install "diy-agent-toolkit[pdf]".'
+        )
+    if available:
+        return (
+            "Masz też narzędzie read_pdf, które zwraca tekst i tabele PDF-a jako Markdown; "
+            "przydaje się przy długich dokumentach i tabelach z liczbami."
+        )
+    return ""
 
 
 def _filtered_backend(root: Path, allowed: frozenset[str]) -> Any:
@@ -225,6 +310,11 @@ def build_agent(
     security = options.security
     backend: Any = FilesystemBackend(root_dir=workspace, virtual_mode=True)
     extra_tools = [shell_tool(workspace, options)] if security.shell.enabled else []
+    from diy_agent_toolkit.core import pdf as pdflib
+
+    has_pdf = pdflib.available()
+    if has_pdf:
+        extra_tools.append(pdf_tool(workspace, options))
     routes, skill_sources = skill_routes(f"{SKILLS_ROOT}main/", options.skills)
     for extra in security.dirs:
         routes[extra.mount] = FilesystemBackend(root_dir=extra.path, virtual_mode=True)
@@ -263,9 +353,12 @@ def build_agent(
     system_prompt = options.system_prompt
     from diy_agent_toolkit.core.security import prompt_note
 
-    note = prompt_note(security, shell_mode=options.shell_mode)
-    if note:
-        system_prompt = f"{system_prompt.rstrip()}\n\n{note}\n"
+    for note in (
+        prompt_note(security, shell_mode=options.shell_mode),
+        pdf_note(options, has_pdf),
+    ):
+        if note:
+            system_prompt = f"{system_prompt.rstrip()}\n\n{note}\n"
     middleware: list[Any] = [TodoListMiddleware()]
     if tool_log is not None:
         middleware.append(tool_log)

@@ -623,6 +623,7 @@ class FlowEngine:
             model_factory=self._chat_model,
             read_only=step.read_only,
             log_source="flow",
+            pdf_mode=profile.pdf_mode(),
         )
         patterns = self._approvals(step)
         need = [t for t in resolved.approval_tools() if not _approved(t, patterns)]

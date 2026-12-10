@@ -30,6 +30,7 @@ PROJECT_DIR = ".diy"
 
 # Dostawcy modeli: OpenAI i serwery zgodne z jego API (langchain-openai), a od etapu 4
 # także Anthropic (langchain-anthropic) i Mistral AI (langchain-mistralai, extra [mistral]).
+PDF_MODES = ("auto", "model", "text")
 PROVIDERS = ("openai", "openai-compatible", "anthropic", "mistral")
 
 DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
@@ -99,6 +100,16 @@ class Profile:
     temperature: float | None = None
     timeout: float = 120.0
     max_retries: int = 2
+    # Jak model czyta PDF-y (F-18): "model" (sam, przez read_file), "text" (tekst
+    # i tabele z narzędzia read_pdf, dodatek [pdf]) albo "auto" (zależnie od dostawcy).
+    pdf: str = "auto"
+
+    def pdf_mode(self) -> str:
+        """``"model"`` albo ``"text"``. Domyślnie PDF czytają same modele OpenAI
+        i Anthropic; modele lokalne i pozostali dostawcy dostają tekst z ``read_pdf``."""
+        if self.pdf in PDF_MODES[1:]:
+            return self.pdf
+        return "model" if self.provider in ("openai", "anthropic") else "text"
 
     def key_env(self) -> str | None:
         """Nazwa zmiennej z kluczem: z profilu albo domyślna dla dostawcy chmurowego."""
@@ -183,6 +194,11 @@ def validate_profile(profile: Profile) -> None:
         )
     if not profile.model:
         raise ConfigError(f"Profil {profile.name!r}: brak nazwy modelu (pole model).")
+    if profile.pdf not in PDF_MODES:
+        raise ConfigError(
+            f"Profil {profile.name!r}: nieznana wartość pdf = {profile.pdf!r}.",
+            hint=f"Dozwolone: {', '.join(PDF_MODES)}.",
+        )
 
 
 def builtin_profiles() -> dict[str, Profile]:

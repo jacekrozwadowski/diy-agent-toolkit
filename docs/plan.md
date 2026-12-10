@@ -139,7 +139,7 @@ diy_agent_toolkit/
 | langchain-ollama | extra `[ollama]` | Modele lokalne |
 | langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
 | cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
-| pypdfium2, pdfplumber | extra `[pdf]` | Narzędzie `read_pdf` (F-18, etap 5): pypdfium2 (Apache/BSD, ok. 4 MB) szybko czyta tekst i wykrywa strony z liniami, pdfplumber (MIT, ciągnie pdfminer.six i Pillow) zamienia tabele z ramkami na Markdown. Gotowe wheele na 3 systemy. PyMuPDF odrzucony: licencja AGPL i ok. 65 MB |
+| pypdfium2, pdfplumber | extra `[pdf]` | Narzędzie `read_pdf` (F-18, etap 5): pypdfium2 (Apache/BSD, ok. 4 MB) szybko czyta tekst i wykrywa strony z liniami, pdfplumber (MIT, ciągnie pdfminer.six, Pillow i cryptography; razem z pypdfium2 ok. 20 MB pobierania) zamienia tabele z ramkami na Markdown. Gotowe wheele na 3 systemy. PyMuPDF odrzucony: licencja AGPL i ok. 65 MB |
 | keyring | extra `[keyring]` | Klucze w systemowym magazynie haseł |
 | pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
 

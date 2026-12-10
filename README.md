@@ -22,8 +22,8 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 pip install diy-agent-toolkit
 # albo z pobranego pliku wheel:
 pip install diy_agent_toolkit-1.0.0-py3-none-any.whl
-# dodatki opcjonalne: MCP, dostawca Mistral AI albo wszystko naraz:
-pip install "diy-agent-toolkit[mcp,mistral]"
+# dodatki opcjonalne: MCP, dostawca Mistral AI, czytanie PDF albo wszystko naraz:
+pip install "diy-agent-toolkit[mcp,mistral,pdf]"
 pip install "diy-agent-toolkit[all]"
 ```
 
@@ -70,7 +70,8 @@ api_key_env = "MISTRAL_API_KEY"
 provider = "openai-compatible"
 base_url = "http://localhost:11434/v1"
 model = "qwen3"
-# opcjonalnie: temperature, timeout (s), max_retries
+# opcjonalnie: temperature, timeout (s), max_retries,
+# pdf = "auto" | "model" | "text"   (jak model czyta PDF-y, zob. niżej)
 ```
 
 Dostawcy (`provider`): `openai`, `openai-compatible` (wymaga `base_url`), `anthropic` i `mistral`. U Anthropica i Mistrala `base_url` jest opcjonalny (np. bramka firmowa przed API). Gdy profil nie podaje `api_key_env`, klucz jest brany ze zmiennej `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` albo `MISTRAL_API_KEY`. Ustawienia proxy z sekcji `[network]` działają u wszystkich dostawców. W trakcie czatu `/model claude` przełącza na inny profil, także innego dostawcy.
@@ -117,7 +118,7 @@ Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko t
 - Odpowiedź pojawia się na żywo, z Markdownem i kolorowaniem kodu. Kroki agenta (wywołania narzędzi i skrócone wyniki) widać w rozmowie, a lista zadań agenta w panelu po prawej.
 - Przy zapisie lub zmianie pliku pojawia się okno z diffem: **t** (tak), **n** (nie), **z** (zawsze dla tego narzędzia do końca sesji).
 - **Enter** wysyła, **Shift+Enter**, **Ctrl+J** albo `\` na końcu linii dodaje nową linię, **↑/↓** przewija historię wpisów, **Esc** lub **Ctrl+C** przerywa odpowiedź, **Ctrl+D** kończy.
-- `@ścieżka` dołącza plik do wiadomości, np. `Popraw literówki w @docs/plan.md`. Po wpisaniu `@` pojawiają się podpowiedzi plików (↑/↓, Tab lub Enter wstawia). `@katalog/` dołącza listę plików, a ścieżkę ze spacją ujmij w cudzysłów: `@"moje notatki.md"`. Dołączane są pliki tekstowe z katalogu roboczego (do 100 KB na plik, 300 KB razem), nigdy `.env`. Obrazy (png, jpg, gif, webp) i PDF-y nie są wklejane: agent dostaje ich ścieżkę i odczytuje je narzędziem `read_file` (model musi obsługiwać obrazy). Działa też w `--plain` i w `diy run`.
+- `@ścieżka` dołącza plik do wiadomości, np. `Popraw literówki w @docs/plan.md`. Po wpisaniu `@` pojawiają się podpowiedzi plików (↑/↓, Tab lub Enter wstawia). `@katalog/` dołącza listę plików, a ścieżkę ze spacją ujmij w cudzysłów: `@"moje notatki.md"`. Dołączane są pliki tekstowe z katalogu roboczego (do 100 KB na plik, 300 KB razem), nigdy `.env`. Obrazy (png, jpg, gif, webp) i PDF-y nie są wklejane: agent dostaje ich ścieżkę i odczytuje je narzędziem `read_file` (model musi obsługiwać obrazy), a PDF przy modelu bez obsługi PDF-ów narzędziem `read_pdf` (zob. niżej). Działa też w `--plain` i w `diy run`.
 - Polecenia: `/help`, `/model [profil lub model]`, `/tools`, `/agents`, `/new`, `/resume [nr lub id]`, `/copy [all|kod]`, `/clear`, `/exit`.
 - Kopiowanie: zaznacz tekst myszą i naciśnij Ctrl+C; Ctrl+O (lub `/copy`) kopiuje ostatnią odpowiedź, `/copy all` całą rozmowę, `/copy kod` ostatni blok kodu. Na Windows tekst trafia do schowka systemowego bez dodatkowych programów. Zaznaczenie przez sam terminal: Shift + przeciąganie myszą.
 - Rozmowy zapisują się w `~/.diy/threads.sqlite`, osobno dla każdego katalogu.
@@ -130,6 +131,21 @@ diy chat --read-only         # agent tylko czyta pliki
 diy chat --plain             # tryb liniowy: stare terminale, SSH, przekierowane wejście
 diy threads                  # lista rozmów (--all: ze wszystkich katalogów, --delete ID)
 ```
+
+#### Czytanie PDF bez pomocy modelu (dodatek `[pdf]`)
+
+Modele OpenAI i Anthropic czytają PDF-y same. Modele lokalne (`openai-compatible`) i Mistral zwykle nie, dlatego toolkit ma narzędzie `read_pdf`, które czyta PDF na Twoim komputerze i oddaje modelowi Markdown:
+
+```bash
+pip install "diy-agent-toolkit[pdf]"      # pypdfium2 + pdfplumber, gotowe wheele, ok. 20 MB
+```
+
+- tekst stron w kolejności czytania, tabele z ramkami jako tabele Markdown (scalone komórki nagłówka są łączone, np. `Cena netto`, `Cena brutto`),
+- tabela, która przechodzi na kolejną stronę bez powtórzonego nagłówka, dostaje nagłówek z poprzedniej strony (z dopiskiem „ciąg dalszy tabeli ze strony N”),
+- zakres stron: agent może poprosić o `pages="1-3"`, `"2,5"` albo `"10-"`; długi wynik (ponad 40 tys. znaków) jest obcinany na granicy strony z informacją, które strony doczytać,
+- strona bez warstwy tekstu (skan) daje komunikat zamiast treści; rozpoznawania tekstu z obrazów (OCR) nie ma.
+
+Jak profil czyta PDF-y, ustawia pole `pdf`: `auto` (domyślnie: `model` dla `openai` i `anthropic`, `text` dla pozostałych), `model` (plik trafia do modelu przez `read_file`) albo `text` (agent używa `read_pdf`, a `@plik.pdf` kieruje do `read_pdf`). Gdy dodatek jest zainstalowany, `read_pdf` jest dostępne zawsze, także dla mocnych modeli (przydaje się przy długich dokumentach i tabelach z liczbami).
 
 Gdy wejście nie jest terminalem (np. `echo "pytanie" | diy`), czat sam przechodzi w tryb liniowy, a prośby o zapis odrzuca, bo nie ma kogo zapytać. Do pracy bez człowieka służy `diy run`.
 

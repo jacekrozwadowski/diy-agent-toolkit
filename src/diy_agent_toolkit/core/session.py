@@ -304,6 +304,7 @@ class ChatSession:
             model_factory=self._model_factory,
             read_only=self.read_only,
             approval=True,
+            pdf_mode=self.profile.pdf_mode(),
         )
         self.approval_tools = tuple(
             t
@@ -392,9 +393,9 @@ class ChatSession:
 
     def send(self, text: str, on_event: EventCallback) -> TurnResult:
         """Wysyła wiadomość użytkownika; ``@ścieżka`` dołącza treść pliku (F-07)."""
-        from diy_agent_toolkit.core.mentions import expand
+        from diy_agent_toolkit.core.mentions import expand, pdf_reader
 
-        expanded = expand(text, self.workspace)
+        expanded = expand(text, self.workspace, pdf_tool=pdf_reader(self.profile))
         notes = expanded.notes()
         if notes:
             on_event(FilesAttached(notes))

@@ -57,15 +57,24 @@ mcp = [
 mistral = [
     "langchain-mistralai>=1.0,<2",
 ]
+# Lokalne czytanie PDF (F-18, narzędzie read_pdf): pypdfium2 (Apache/BSD, gotowe wheele
+# z biblioteką PDFium) czyta tekst, pdfplumber (MIT, czysty Python; ciągnie pdfminer.six,
+# Pillow i cryptography) zamienia tabele z ramkami na Markdown. Razem ok. 15 MB.
+pdf = [
+    "pypdfium2>=4.30,<6",
+    "pdfplumber>=0.11,<0.12",
+]
 # Wszystkie dodatki naraz.
 all = [
-    "diy-agent-toolkit[mcp,mistral]",
+    "diy-agent-toolkit[mcp,mistral,pdf]",
 ]
 dev = [
     "langchain-mcp-adapters>=0.3,<0.4",
     "langchain-mistralai>=1.0,<2",
     "mcp>=1.23,<2",
     "cryptography>=43",
+    "pypdfium2>=4.30,<6",
+    "pdfplumber>=0.11,<0.12",
     "pytest>=8",
     "pytest-cov>=5",
     "ruff>=0.8",
@@ -106,3 +115,8 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
 python_version = "3.11"
 strict = true
 files = ["src"]
+
+[[tool.mypy.overrides]]
+# Biblioteki PDF (dodatek [pdf]) nie mają typów.
+module = ["pypdfium2", "pypdfium2.*", "pdfplumber", "pdfplumber.*"]
+ignore_missing_imports = true

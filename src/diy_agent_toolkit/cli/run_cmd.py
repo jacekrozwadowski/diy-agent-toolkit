@@ -172,14 +172,18 @@ def run(
     profile = pick_profile(settings, resolved.definition, profile_name, model_name)
 
     # @ścieżka w zadaniu dołącza treść pliku (F-07).
-    expanded = mentions.expand(task, workspace)
+    expanded = mentions.expand(task, workspace, pdf_tool=mentions.pdf_reader(profile))
     task = expanded.text
 
     def model_factory(p: config.Profile) -> object:
         return providers.build_chat_model(p, settings.network)
 
     options = resolved.options(
-        workspace, settings=settings, model_factory=model_factory, read_only=read_only
+        workspace,
+        settings=settings,
+        model_factory=model_factory,
+        read_only=read_only,
+        pdf_mode=profile.pdf_mode(),
     )
     agent = build_agent(model_factory(profile), options)  # type: ignore[arg-type]
 

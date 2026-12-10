@@ -21,6 +21,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 MAX_FILE_BYTES = 100_000
 MAX_TOTAL_BYTES = 300_000
@@ -88,8 +89,10 @@ class Attachment:
     content: str
     size: int
     is_dir: bool = False
-    # „obraz” albo „PDF”: treści nie wklejamy, agent czyta plik narzędziem read_file.
+    # „obraz” albo „PDF”: treści nie wklejamy, agent czyta plik narzędziem read_file
+    # (PDF przy modelu bez obsługi PDF-ów: read_pdf, F-18).
     media: str = ""
+    reader: str = "read_file"
 
 
 @dataclass(frozen=True)
@@ -117,7 +120,8 @@ class Expanded:
             if item.is_dir:
                 kind = "katalog"
             elif item.media:
-                kind = f"{item.media}, {human_size(item.size)}; agent odczyta go przez read_file"
+                size = human_size(item.size)
+                kind = f"{item.media}, {size}; agent odczyta go przez {item.reader}"
             else:
                 kind = human_size(item.size)
             lines.append(f"Dołączono {item.path} ({kind})")
@@ -177,8 +181,25 @@ def _dir_listing(workspace: Path, directory: Path) -> str:
     return "\n".join(entries)
 
 
-def expand(text: str, workspace: Path) -> Expanded:
-    """Dołącza do wiadomości treść plików wskazanych przez ``@ścieżka``."""
+def pdf_reader(profile: Any) -> str | None:
+    """Narzędzie, którym agent ma czytać PDF-y wskazane przez ``@`` (F-18).
+
+    ``read_file`` dla modeli czytających PDF same, ``read_pdf`` dla pozostałych (gdy jest
+    dodatek [pdf]), ``None``, gdy model PDF-a nie odczyta.
+    """
+    if profile.pdf_mode() != "text":
+        return "read_file"
+    from diy_agent_toolkit.core import pdf
+
+    return "read_pdf" if pdf.available() else None
+
+
+def expand(text: str, workspace: Path, pdf_tool: str | None = "read_file") -> Expanded:
+    """Dołącza do wiadomości treść plików wskazanych przez ``@ścieżka``.
+
+    ``pdf_tool``: narzędzie do PDF-ów (``read_file`` albo ``read_pdf``); ``None``, gdy
+    model nie czyta PDF-ów i nie ma dodatku [pdf].
+    """
     workspace = workspace.resolve()
     result = Expanded(text=text)
     total = 0
@@ -201,6 +222,18 @@ def expand(text: str, workspace: Path) -> Expanded:
             result.attachments.append(Attachment(shown, listing, len(listing), is_dir=True))
             continue
         media = MEDIA_KINDS.get(path.suffix.lower())
+        reader = "read_file"
+        if media == "PDF":
+            if pdf_tool is None:
+                result.skipped.append(
+                    Skipped(
+                        raw,
+                        "ten model nie czyta PDF-ów; zainstaluj dodatek: "
+                        'pip install "diy-agent-toolkit[pdf]"',
+                    )
+                )
+                continue
+            reader = pdf_tool
         if media:
             try:
                 size = path.stat().st_size
@@ -209,9 +242,9 @@ def expand(text: str, workspace: Path) -> Expanded:
                 continue
             note = (
                 f"{media.capitalize()} ({path.suffix.lower().lstrip('.')}, {human_size(size)}); "
-                f'treść nie jest wklejona. Odczytaj plik narzędziem read_file("{shown}").'
+                f'treść nie jest wklejona. Odczytaj plik narzędziem {reader}("{shown}").'
             )
-            result.attachments.append(Attachment(shown, note, size, media=media))
+            result.attachments.append(Attachment(shown, note, size, media=media, reader=reader))
             continue
         try:
             size = path.stat().st_size

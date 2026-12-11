@@ -170,6 +170,8 @@ Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [C
 | Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`) | F-09 |
 | Klucze w systemowym magazynie haseł (dodatek `[keyring]`) | F-35 |
 | Interfejs po angielsku z wyborem języka | F-36 |
+| Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI | F-19 |
+| Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta | F-23 |
 | Testy scenariuszy na modelu lokalnym (Ollama, LM Studio) i lista sprawdzonych modeli; w 1.0 nie wykonane (brak modelu lokalnego) | ryzyko „model lokalny słabo wywołuje narzędzia” |
 
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
@@ -187,6 +189,7 @@ Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudo
 - Decyzja z 7 grudnia 2026: w etapie 4 dochodzą dwaj dostawcy: Anthropic (w instalacji podstawowej) i Mistral AI (dodatek `[mistral]`).
 - Decyzja z 9 grudnia 2026: lokalne czytanie PDF (F-18, narzędzie `read_pdf`) wchodzi do 1.0 w etapie 5 jako dodatek `[pdf]`.
 - Decyzje z 11 grudnia 2026: licencja MIT; systemowy magazyn haseł, kalkulator kosztów i angielski interfejs przechodzą do wydania 1.1; wydanie 1.0.0 publikowane jako pliki w GitHub Releases (PyPI później).
+- Decyzja z 11 grudnia 2026: zagnieżdżeni podagenci (F-19) i uprawnienia z pliku podagenta (F-23) wchodzą do wydania 1.1. Ryzyka: cykle w definicjach, koszty (każdy poziom ma własny kontekst, a deepagents dodaje na każdym poziomie podagenta general-purpose), przekazywanie zgód przez kilka poziomów grafów.
 
 **Ryzyka**
 

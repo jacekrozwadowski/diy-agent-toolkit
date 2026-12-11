@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ### Dokumentacja
 - Plan wydania 1.1: zagnieżdżeni podagenci (F-19) oraz `read_only` i `approve` z pliku podagenta (F-23).
+- Plan wydania 1.1: izolacja skilli (F-43), czyli pole `skills` ogranicza odczyt plików skilli, a nie tylko ich listę.
 - `docs/plan.md`: `write_todos` nie jest wbudowanym narzędziem deepagents; listę zadań dodaje toolkit przez `TodoListMiddleware`.
 
 ## [1.0.0] - 2026-12

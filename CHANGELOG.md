@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie semantyczne.
 
+## [Unreleased]
+
+### Dokumentacja
+- `docs/plan.md`: `write_todos` nie jest wbudowanym narzędziem deepagents; listę zadań dodaje toolkit przez `TodoListMiddleware`.
+
 ## [1.0.0] - 2026-12
 
 Pierwsze wydanie. Działa na Windows, macOS i Linux z Pythonem 3.11–3.14, instaluje się z czystego wheela `py3-none-any` bez kompilacji i zewnętrznych programów.

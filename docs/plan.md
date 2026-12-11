@@ -51,7 +51,8 @@ Cały potrzebny stos jest dziś dostępny jako gotowe wheele na Windows, macOS i
 **Co daje deepagents „z pudełka”** ([dokumentacja](https://docs.langchain.com/oss/python/deepagents/customization), [harness](https://docs.langchain.com/oss/python/deepagents/harness/index.html)):
 
 - Funkcja `create_deep_agent(model, tools, system_prompt, subagents, skills, memory, permissions, backend, interrupt_on, checkpointer, store, …)`.
-- Wbudowane narzędzia: `write_todos`, `ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`, `execute` (tylko z backendem, który uruchamia komendy) i `task` (podagenci).
+- Wbudowane narzędzia: `ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`, `execute` (tylko z backendem, który uruchamia komendy) i `task` (podagenci).
+- Listy zadań `write_todos` deepagents 0.7.44 domyślnie nie daje: toolkit dodaje ją sam przez `TodoListMiddleware` z LangChain (`core/factory.py`).
 - Backendy plików: w stanie rozmowy (domyślny), na dysku, z uruchamianiem komend lokalnie, w magazynie LangGraph oraz złożony (routing po ścieżce).
 - Skille jako katalogi z SKILL.md ładowane stopniowo, pamięć projektu z AGENTS.md, uprawnienia do ścieżek, zatwierdzanie wywołań (`interrupt_on`), obsługa MCP, automatyczne streszczanie długiego kontekstu.
 

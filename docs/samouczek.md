@@ -24,11 +24,11 @@ Polecenia są pokazane dla PowerShella na Windows. Na macOS i Linux działają t
 mkdir kursy; cd kursy
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install "diy-agent-toolkit[mcp,pdf]"
+pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,pdf]"
 diy --version
 ```
 
-Instalujesz z pliku? `pip install diy_agent_toolkit-1.0.0-py3-none-any.whl`. Dodatki są opcjonalne: `[mcp]` jest potrzebny w kroku 6, `[pdf]` pozwala czytać PDF-y modelom, które same tego nie umieją.
+Plik `.whl` pobierzesz z zakładki Releases repozytorium na GitHubie (po publikacji na PyPI wystarczy `pip install "diy-agent-toolkit[mcp,pdf]"`). Dodatki są opcjonalne: `[mcp]` jest potrzebny w kroku 6, `[pdf]` pozwala czytać PDF-y modelom, które same tego nie umieją.
 
 ## 2. Konfiguracja
 

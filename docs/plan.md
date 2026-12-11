@@ -140,7 +140,7 @@ diy_agent_toolkit/
 | langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
 | cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
 | pypdfium2, pdfplumber | extra `[pdf]` | Narzędzie `read_pdf` (F-18, etap 5): pypdfium2 (Apache/BSD, ok. 4 MB) szybko czyta tekst i wykrywa strony z liniami, pdfplumber (MIT, ciągnie pdfminer.six, Pillow i cryptography; razem z pypdfium2 ok. 20 MB pobierania) zamienia tabele z ramkami na Markdown. Gotowe wheele na 3 systemy. PyMuPDF odrzucony: licencja AGPL i ok. 65 MB |
-| keyring | extra `[keyring]` | Klucze w systemowym magazynie haseł |
+| keyring | extra `[keyring]` (wydanie 1.1) | Klucze w systemowym magazynie haseł (F-35) |
 | pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
 
 ## 6. Plan działania: etapy i kamienie milowe
@@ -158,7 +158,20 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 | Etap 4 · Agent-konstruktor i bezpieczeństwo | ok. 2 tygodnie | Agent piszący narzędzia z opisu, uprawnienia, lista dozwolonych komend, dziennik, drugi dostawca | M4: agent tworzy i testuje działające narzędzie na podstawie opisu słownego |
 | Etap 5 · Wydanie 1.0 | ok. 2–3 tygodnie | Dokumentacja PL i EN, samouczek, diy doctor, narzędzie read_pdf (dodatek [pdf]), testy na modelu lokalnym, publikacja wheela | M5: wydanie 1.0 spełnia wszystkie wymagania z priorytetem Musi |
 
-Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach. Po 1.0 kandydaci do dalszych wersji to eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
+Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach.
+
+Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [CHANGELOG.md](../CHANGELOG.md)).
+
+**Wydanie 1.1** (zakres ustalony 11 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-11))
+
+| Zakres | Wymagania |
+| --- | --- |
+| Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`) | F-09 |
+| Klucze w systemowym magazynie haseł (dodatek `[keyring]`) | F-35 |
+| Interfejs po angielsku z wyborem języka | F-36 |
+| Testy scenariuszy na modelu lokalnym (Ollama, LM Studio) i lista sprawdzonych modeli; w 1.0 nie wykonane (brak modelu lokalnego) | ryzyko „model lokalny słabo wywołuje narzędzia” |
+
+Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 
 ## 7. Założenia, ryzyka i otwarte pytania
 
@@ -172,6 +185,7 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 - Decyzja z 4 grudnia 2026: pierwszy dostawca to OpenAI i serwery zgodne z jego API (LM Studio, vLLM, Ollama w trybie zgodności). Jedna integracja daje chmurę i model lokalny; kolejny dostawca dopiero w etapie 4.
 - Decyzja z 7 grudnia 2026: w etapie 4 dochodzą dwaj dostawcy: Anthropic (w instalacji podstawowej) i Mistral AI (dodatek `[mistral]`).
 - Decyzja z 9 grudnia 2026: lokalne czytanie PDF (F-18, narzędzie `read_pdf`) wchodzi do 1.0 w etapie 5 jako dodatek `[pdf]`.
+- Decyzje z 11 grudnia 2026: licencja MIT; systemowy magazyn haseł, kalkulator kosztów i angielski interfejs przechodzą do wydania 1.1; wydanie 1.0.0 publikowane jako pliki w GitHub Releases (PyPI później).
 
 **Ryzyka**
 
@@ -189,11 +203,11 @@ Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt.
 
 - [x] Który drugi dostawca w etapie 4? Rozstrzygnięte 7 grudnia 2026: Anthropic i Mistral AI.
 - [ ] Czy praca w pełni offline (tylko model lokalny) jest wymaganiem 1.0, czy dodatkiem?
-- [ ] Na jakim systemie pracujesz głównie (Windows, macOS, Linux)? Ten system testujemy najdokładniej.
-- [ ] Czy toolkit ma być publikowany na PyPI, czy wystarczy wheel do pobrania (np. z GitHuba)?
-- [ ] Czy zakładamy repozytorium na GitHubie teraz, żeby zacząć etap 0?
+- [x] Główny system: Windows (testy ręczne każdego etapu).
+- [x] PyPI czy wheel do pobrania? Rozstrzygnięte 11 grudnia 2026: 1.0.0 w GitHub Releases, PyPI później.
+- [x] Repozytorium na GitHubie: założone w etapie 0.
 - [ ] Ostateczna nazwa pakietu i polecenia.
-- [ ] Język domyślny interfejsu: polski, angielski, czy oba od pierwszej wersji?
+- [x] Język interfejsu: w 1.0 polski, angielski w 1.1 (F-36); dokumentacja w obu językach od 1.0.
 
 ## Źródła
 

@@ -17,7 +17,7 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 ## Szybki start
 
 ```bash
-pip install diy-agent-toolkit      # albo plik .whl
+pip install diy_agent_toolkit-1.0.0-py3-none-any.whl   # plik z GitHub Releases
 diy init                           # dostawca, model, klucz API, test połączenia
 diy doctor                         # sprawdzenie instalacji
 cd moj-projekt && diy              # czat z agentem w tym katalogu
@@ -29,16 +29,25 @@ Pierwsze własne narzędzie, agent, przepływ i serwer MCP krok po kroku: **[sam
 
 ### 1. Instalacja
 
+Pobierz plik `diy_agent_toolkit-1.0.0-py3-none-any.whl` z zakładki **Releases** repozytorium na GitHubie i zainstaluj go (najlepiej w środowisku wirtualnym):
+
 ```bash
-pip install diy-agent-toolkit
-# albo z pobranego pliku wheel:
 pip install diy_agent_toolkit-1.0.0-py3-none-any.whl
 # dodatki opcjonalne: MCP, dostawca Mistral AI, czytanie PDF albo wszystko naraz:
-pip install "diy-agent-toolkit[mcp,mistral,pdf]"
-pip install "diy-agent-toolkit[all]"
+pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,mistral,pdf]"
+pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
 ```
 
-Można też użyć `pipx install` lub `uv tool install`.
+Dodatek do zainstalowanego już toolkitu: `pip install "diy-agent-toolkit[pdf]"` (pip doinstaluje tylko brakujące paczki z PyPI).
+
+Można też użyć `pipx install <plik.whl>` lub `uv tool install <plik.whl>`. Po publikacji na PyPI wystarczy `pip install diy-agent-toolkit`.
+
+Instalacja bez internetu (np. na komputerze w odciętej sieci): na komputerze z siecią pobierz wszystkie wheele dla docelowego systemu i Pythona, przenieś katalog i zainstaluj z niego:
+
+```bash
+pip download -d wheele --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
+pip install --no-index --find-links wheele "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
+```
 
 ### 2. Konfiguracja
 
@@ -483,7 +492,9 @@ mypy                  # typy
 python -m build       # wheel i sdist w dist/
 ```
 
-CI (GitHub Actions) uruchamia lint, testy na Windows, macOS i Linux (Python 3.11 i 3.14), buduje wheel, sprawdza, że jest czysty (`py3-none-any`), i instaluje go w czystym środowisku na każdym systemie.
+CI (GitHub Actions) przy każdym PR uruchamia lint i testy (Linux: Python 3.11 i 3.14, Windows: 3.11, macOS: 3.14) i buduje wheel. Instalacja wheela w czystym środowisku na trzech systemach działa przy push do `main`, na żądanie i przy wydaniu. Tag `v*` (np. `v1.0.0`) buduje wheel i sdist i tworzy z nich wydanie w GitHub Releases.
+
+**Wydanie nowej wersji.** Zmień `__version__` w `src/diy_agent_toolkit/__init__.py`, dopisz zmiany w [CHANGELOG.md](CHANGELOG.md), scal do `main`, a potem utwórz i wypchnij tag: `git tag v1.0.0` i `git push origin v1.0.0`.
 
 **Zmiana nazwy polecenia.** Robocza nazwa `diy` jest w dwóch miejscach: klucz w `[project.scripts]` w `pyproject.toml` i stała `COMMAND_NAME` w `src/diy_agent_toolkit/__init__.py` (test pilnuje, żeby były zgodne). W CI nazwa występuje jeszcze w kroku instalacji wheela w `.github/workflows/ci.yml`.
 
@@ -495,7 +506,9 @@ CI (GitHub Actions) uruchamia lint, testy na Windows, macOS i Linux (Python 3.11
 - [docs/plan.md](docs/plan.md): cel i zakres, stan technologii, architektura, etapy prac, ryzyka i otwarte pytania.
 - [docs/wymagania.md](docs/wymagania.md): wymagania funkcjonalne (F-01..F-66) i niefunkcjonalne (N-01..N-33).
 
+- [CHANGELOG.md](CHANGELOG.md): lista zmian w kolejnych wersjach.
+
 ## Licencja
 
-Proponowana licencja: MIT (do potwierdzenia).
+[MIT](LICENSE).
 

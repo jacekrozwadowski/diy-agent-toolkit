@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -34,8 +35,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.11", "3.14"]
+        # Oszczędna macierz (minuty Actions: Windows liczy się 2x, macOS 10x): obie skrajne
+        # wersje Pythona na Linuksie, Windows i macOS po jednej.
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.14"}
+          - {os: windows-latest, python: "3.11"}
+          - {os: macos-latest, python: "3.14"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -76,12 +82,16 @@ jobs:
   install:
     name: Instalacja wheela (${{ matrix.os }}, Python ${{ matrix.python }})
     needs: wheel
+    # Tylko push do main, tag wydania i uruchomienie ręczne; przy PR wystarczą testy.
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.11", "3.14"]
+        include:
+          - {os: ubuntu-latest, python: "3.14"}
+          - {os: windows-latest, python: "3.11"}
+          - {os: macos-latest, python: "3.14"}
     steps:
       - uses: actions/setup-python@v7
         with:
@@ -125,8 +135,46 @@ jobs:
           # a langchain-anthropic jest w instalacji podstawowej.
           "$BIN/python" -m pip install --only-binary=:all: "${WHL}[mistral]"
           "$BIN/python" -c "import langchain_mistralai, langchain_anthropic; print('dostawcy OK')"
+          # Etap 5a: dodatek [pdf] (pypdfium2 z gotową biblioteką PDFium, pdfplumber) z samych wheeli.
+          "$BIN/python" -m pip install --only-binary=:all: "${WHL}[pdf]"
+          "$BIN/python" -c "from diy_agent_toolkit.core import pdf; assert pdf.available(); print('pdf OK')"
+          # Etap 5b: diagnostyka bez sieci (kod 1 = brak klucza API, czego tu się spodziewamy).
+          set +e; DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" doctor --offline --json > "$RUNNER_TEMP/doctor.json"; code=$?; set -e
+          test "$code" -le 1
+          "$BIN/python" -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['checks']; print('doctor OK')" "$RUNNER_TEMP/doctor.json"
           # Etap 3c: serwer diy mcp (lista, konfiguracja klienta, certyfikat HTTPS z cryptography).
           "$BIN/python" -c "import cryptography, uvicorn, starlette; print('serwer mcp OK')"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" mcp list -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" mcp config claude-desktop -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" mcp cert
+
+  release:
+    name: Wydanie w GitHub Releases
+    needs: [lint, test, install]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Tag zgodny z wersją pakietu
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ls dist
+          test -f "dist/diy_agent_toolkit-${VERSION}-py3-none-any.whl"
+          test -f "dist/diy_agent_toolkit-${VERSION}.tar.gz"
+      - name: Utwórz wydanie z wheelem i sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Opis wydania: sekcja tej wersji z CHANGELOG.md.
+          awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Wydanie $VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "DIY Agent Toolkit $VERSION" --notes-file notes.md

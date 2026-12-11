@@ -1,6 +1,6 @@
 """DIY Agent Toolkit: własne narzędzia oparte o agentów LLM, uruchamiane w terminalu."""
 
-__version__ = "0.1.0.dev0"
+__version__ = "1.0.0"
 
 # Robocza nazwa polecenia. Musi być zgodna z kluczem w [project.scripts] w pyproject.toml.
 COMMAND_NAME = "diy"

@@ -8,9 +8,11 @@ dynamic = ["version"]
 description = "Zestaw narzędzi do tworzenia własnych narzędzi opartych o agentów LLM, z interfejsem terminalowym."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 keywords = ["agents", "llm", "langchain", "langgraph", "deepagents", "cli"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -42,6 +44,11 @@ dependencies = [
     "truststore>=0.10,<1",
     "typer>=0.29,<0.30",
 ]
+
+[project.urls]
+Repository = "https://github.com/jacekrozwadowski/diy-agent-toolkit"
+Documentation = "https://github.com/jacekrozwadowski/diy-agent-toolkit#readme"
+Changelog = "https://github.com/jacekrozwadowski/diy-agent-toolkit/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Zewnętrzne serwery MCP jako narzędzia (F-12). Czysty Python; na Windows mcp ciągnie
@@ -96,7 +103,7 @@ path = "src/diy_agent_toolkit/__init__.py"
 packages = ["src/diy_agent_toolkit"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "tests/", "examples/", "docs/", "README.md", "README.en.md", "pyproject.toml"]
+include = ["src/", "tests/", "examples/", "docs/", "README.md", "README.en.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

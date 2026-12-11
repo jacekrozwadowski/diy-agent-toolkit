@@ -6,7 +6,7 @@ Cel, architektura i plan etapów: zob. [plan.md](plan.md).
 
 ## 3. Wymagania funkcjonalne
 
-Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy czasu, **Może** = później. Nazwa polecenia `diy` jest robocza.
+Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy czasu, **Może** = później, **1.1** = zaplanowane na wydanie 1.1 (zob. [Wydanie 1.1](#wydanie-11)). Nazwa polecenia `diy` jest robocza.
 
 | ID | Wymaganie | Priorytet |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Priorytety: **Musi** = warunek wydania 1.0, **Powinien** = 1.0 jeśli starczy cz
 | F-22 | Eksport agenta jako samodzielnego skryptu lub własnego wheela. | Może |
 | **Konfiguracja i modele** |  |  |
 | F-30 | Wybór dostawcy i modelu w profilu, zmiana w trakcie sesji poleceniem `/model`. Dostawcy w 1.0: OpenAI i serwery zgodne z jego API, Anthropic, Mistral AI. | Musi |
-| F-31 | Klucze API z plików `.env`, zmiennych środowiskowych lub systemowego magazynu haseł. | Musi |
+| F-31 | Klucze API z plików `.env` i zmiennych środowiskowych (systemowy magazyn haseł: F-35 w wydaniu 1.1). | Musi |
 | F-32 | `diy init` przeprowadza pierwszą konfigurację (dostawca, klucz, test połączenia). | Musi |
 | F-33 | `diy doctor` sprawdza wersję Pythona, zależności, klucze i połączenie z modelem. | Powinien |
 | F-34 | Praca za proxy firmowym: adres proxy i lista adresów bez proxy (NO_PROXY) w sekcji `[network]` konfiguracji, login i hasło do proxy w `.env` (nigdy w TOML, maskowane w komunikatach), certyfikaty z systemowego magazynu lub z pliku CA (proxy z inspekcją HTTPS). Zmienne `HTTPS_PROXY`/`NO_PROXY` działają, gdy konfiguracja nie podaje proxy. `diy init` pyta o te ustawienia. | Musi |
@@ -87,10 +87,10 @@ Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolki
 | N-01 | Nasz pakiet to czysty wheel `py3-none-any`: tylko kod Pythona i pliki danych, bez rozszerzeń w C. |
 | N-02 | Każda zależność obowiązkowa musi mieć gotowe wheele na Windows x64, macOS (arm64 i x64) i Linux x64 dla Pythona 3.11 do 3.14. CI sprawdza to przez `pip download --only-binary=:all:` dla każdej platformy. |
 | N-03 | Zero zewnętrznych programów: brak wymogu Node.js, Dockera, Gita, kompilatora ani bazy danych. Dane trzymane w SQLite (wbudowany w Pythona) i plikach. |
-| N-04 | Zależności opcjonalne jako extras: `[o``llama]`, `[mcp``]`, `[mistral``]`, `[pdf``]`, `[keyring``]`, `[all]`. Integracje z OpenAI (langchain-openai) i Anthropic (langchain-anthropic, instalowany i tak przez deepagents) są w instalacji podstawowej; Mistral AI (langchain-mistralai) jest dodatkiem `[mistral]`. |
+| N-04 | Zależności opcjonalne jako extras: `[mcp``]`, `[mistral``]`, `[pdf``]`, `[all]` (w 1.1 dochodzi `[keyring``]`). Modele lokalne (Ollama, LM Studio) działają przez API zgodne z OpenAI, bez osobnego dodatku. Integracje z OpenAI (langchain-openai) i Anthropic (langchain-anthropic, instalowany i tak przez deepagents) są w instalacji podstawowej; Mistral AI (langchain-mistralai) jest dodatkiem `[mistral]`. |
 | N-05 | Wersje zależności przypięte zakresem (np. `deepagents>=0.7,<0.8`), bo deepagents jest przed 1.0 i zmienia API. |
 | N-06 | Możliwa instalacja offline: `pip download` tworzy katalog wheeli, `pip install --no-index --find-links` instaluje bez sieci. |
-| N-07 | Rozmiar instalacji do 60 MB (dziś cały stos to ok. 25 MB). |
+| N-07 | Pobranie instalacji podstawowej do 60 MB (w 1.0: ok. 25 MB wheeli, po rozpakowaniu ok. 150 MB). |
 
 **Jakość i wydajność**
 
@@ -116,7 +116,18 @@ Najważniejsze ograniczenie: użytkownik z samym Pythonem 3.11+ instaluje toolki
 
 | ID | Wymaganie |
 | --- | --- |
-| N-30 | Interfejs i dokumentacja po polsku i angielsku; język wybierany automatycznie z ustawień systemu. |
+| N-30 | Dokumentacja po polsku i angielsku (1.0). Interfejs w 1.0 po polsku; angielski interfejs z wyborem języka z ustawień systemu w wydaniu 1.1 (F-36). |
 | N-31 | Od instalacji do pierwszego własnego narzędzia w mniej niż 10 minut według samouczka. |
 | N-32 | Czytelne komunikaty błędów z sugestią naprawy, bez surowych stack trace'ów (pełny ślad w trybie `--debug`). |
-| N-33 | Licencja otwarta (proponowana MIT), wersjonowanie semantyczne. |
+| N-33 | Licencja MIT (decyzja z 11 grudnia 2026), wersjonowanie semantyczne, lista zmian w CHANGELOG.md. |
+
+## Wydanie 1.1
+
+Zakres ustalony 11 grudnia 2026, po zamknięciu zakresu 1.0.
+
+| ID | Wymaganie | Priorytet |
+| --- | --- | --- |
+| F-09 | Kalkulator kosztów: polecenie `/cost` w czacie i `diy cost` pokazują sumę tokenów wejściowych, wyjściowych i z cache oraz koszt, osobno dla każdego profilu i modelu. Liczniki zapisywane w `~/.diy/threads.sqlite` (wątek, profil, model, dzień, tokeny wejścia/wyjścia/cache), także z `diy run`, przepływów i serwera MCP. Ceny w konfiguracji (`[prices."<model>"]`, USD za 1 mln tokenów: `input`, `output`, `cache_read`, `cache_write`), bez wbudowanej tabeli cen. Gdy serwer nie podaje użycia (część serwerów lokalnych), wynik to „brak danych”, a nie zero. Reset liczników w wybranym momencie (`/cost reset`, `diy cost reset [--profil P]`): koszt liczony od ostatniego resetu, historia zostaje. | 1.1 |
+| F-35 | Klucze API i hasło do proxy w systemowym magazynie haseł (Menedżer poświadczeń Windows, Pęk kluczy macOS, Secret Service w Linuksie) przez dodatek `[keyring]`. `diy init` pyta, gdzie zapisać klucz; kolejność odczytu: zmienna środowiskowa, `.env`, magazyn haseł. `diy doctor` pokazuje źródło klucza. Cron i Harmonogram zadań działają dalej z `.env`, gdy magazyn jest niedostępny. | 1.1 |
+| F-36 | Interfejs po angielsku: komunikaty CLI i TUI w dwóch językach, wybór automatyczny z ustawień systemu, z możliwością zmiany (`DIY_LANG`, `[ui] lang`). | 1.1 |
+

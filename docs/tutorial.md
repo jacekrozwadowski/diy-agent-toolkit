@@ -24,11 +24,11 @@ The toolkit's messages are in Polish, and so are the names in the example (`kurs
 mkdir kursy; cd kursy
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install "diy-agent-toolkit[mcp,pdf]"
+pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,pdf]"
 diy --version
 ```
 
-Installing from a file? `pip install diy_agent_toolkit-1.0.0-py3-none-any.whl`. The extras are optional: `[mcp]` is needed in step 6, `[pdf]` lets models that cannot read PDFs get their text.
+Download the `.whl` file from the repository's Releases page on GitHub (once on PyPI, `pip install "diy-agent-toolkit[mcp,pdf]"` will do). The extras are optional: `[mcp]` is needed in step 6, `[pdf]` lets models that cannot read PDFs get their text.
 
 ## 2. Configure
 

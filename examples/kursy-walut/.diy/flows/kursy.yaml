@@ -1,0 +1,20 @@
+# Przepływ: kursy kilku walut i krótki komentarz agenta.
+#   diy run kursy --input waluty=EUR,CHF
+#   diy flow schedule kursy --at 8:00 --days pn,wt,sr,cz,pt
+name: kursy
+description: Kursy walut z NBP i krótki komentarz
+inputs:
+  waluty: {type: array, default: [EUR, USD, CHF]}
+steps:
+  - id: kurs
+    tool: kurs_walut
+    for_each: ${{ inputs.waluty }}
+    with: {waluta: "${{ item }}"}
+    retry: 2
+  - id: komentarz
+    agent: default
+    read_only: true
+    prompt: >
+      Oto kursy z NBP: ${{ steps.kurs.output }}.
+      Napisz po polsku dwa zdania podsumowania z datą notowania.
+output: ${{ steps.komentarz.output }}

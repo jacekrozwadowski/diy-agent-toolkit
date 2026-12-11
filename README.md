@@ -1,10 +1,10 @@
 # DIY Agent Toolkit
 
-> **Status: etap 4c (agent-konstruktor).** Działają `diy` (czat w terminalu z zatwierdzaniem zmian i zapisem rozmów), `diy init` (konfiguracja i test połączenia), `diy run [agent] "zadanie"` (zadanie bez czatu), `diy threads` (zapisane rozmowy), `diy new tool|skill|agent|flow` (także z opisu słownego: `--opis`) i `diy tools list|test|trust` (własne narzędzia, skille, agenci i serwery MCP), `diy flow` (przepływy) oraz `diy mcp` (serwer MCP na stdio albo HTTPS). Pozostałe polecenia opisują planowane użycie wersji 1.0 i mogą się zmienić. Nazwa pakietu `diy-agent-toolkit` i polecenia `diy` są robocze.
+> Wersja 1.0. Działa na Windows, macOS i Linux z Pythonem 3.11–3.14. **[English version](README.en.md)**
 
 DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **własnych narzędzi opartych o agentów LLM** na własnym komputerze. Bazuje na [LangChain](https://docs.langchain.com/), [LangGraph](https://www.langchain.com/langgraph) i [deepagents](https://pypi.org/project/deepagents/), a pracuje się z nim w terminalu, w stylu Claude Code.
 
-## Główne funkcje (plan 1.0)
+## Główne funkcje
 
 - **CLI w stylu Claude Code**: interaktywny czat w terminalu (Textual) ze strumieniowaniem odpowiedzi, podglądem kroków agenta, zatwierdzaniem ryzykownych operacji z podglądem diffu i poleceniami `/help`, `/model`, `/resume` itd.
 - **Własne narzędzia**: funkcja Pythona z dekoratorem `@tool` w katalogu `.diy/tools/`, skill (katalog z `SKILL.md`) albo zewnętrzny serwer MCP. Szkielety tworzy `diy new`, a agent-konstruktor potrafi napisać narzędzie z opisu słownego.
@@ -14,7 +14,18 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 - **Instalacja z wheela**: czysty wheel `py3-none-any`; wystarczy Python 3.11+, bez kompilacji, Node.js, Dockera i innych programów.
 - **Modele**: OpenAI oraz serwery zgodne z jego API (LM Studio, vLLM, Ollama), więc działa z chmurą i z modelem lokalnym, a także Anthropic (Claude) i Mistral AI.
 
-## Howto (planowane użycie)
+## Szybki start
+
+```bash
+pip install diy-agent-toolkit      # albo plik .whl
+diy init                           # dostawca, model, klucz API, test połączenia
+diy doctor                         # sprawdzenie instalacji
+cd moj-projekt && diy              # czat z agentem w tym katalogu
+```
+
+Pierwsze własne narzędzie, agent, przepływ i serwer MCP krok po kroku: **[samouczek](docs/samouczek.md)** (ok. 20 minut). Gotowy wynik samouczka jest w [examples/kursy-walut](examples/kursy-walut/).
+
+## Jak używać
 
 ### 1. Instalacja
 
@@ -29,7 +40,7 @@ pip install "diy-agent-toolkit[all]"
 
 Można też użyć `pipx install` lub `uv tool install`.
 
-### 2. Konfiguracja (działa od etapu 1)
+### 2. Konfiguracja
 
 ```bash
 diy init
@@ -125,7 +136,7 @@ cd moj-projekt
 diy
 ```
 
-Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko ten katalog, a zapis, zmiana i usuwanie plików wymagają Twojej zgody (działa od etapu 2).
+Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko ten katalog, a zapis, zmiana i usuwanie plików wymagają Twojej zgody.
 
 - Odpowiedź pojawia się na żywo, z Markdownem i kolorowaniem kodu. Kroki agenta (wywołania narzędzi i skrócone wyniki) widać w rozmowie, a lista zadań agenta w panelu po prawej.
 - Przy zapisie lub zmianie pliku pojawia się okno z diffem: **t** (tak), **n** (nie), **z** (zawsze dla tego narzędzia do końca sesji).
@@ -161,7 +172,7 @@ Jak profil czyta PDF-y, ustawia pole `pdf`: `auto` (domyślnie: `model` dla `ope
 
 Gdy wejście nie jest terminalem (np. `echo "pytanie" | diy`), czat sam przechodzi w tryb liniowy, a prośby o zapis odrzuca, bo nie ma kogo zapytać. Do pracy bez człowieka służy `diy run`.
 
-### 4. Własne narzędzia, skille i agenci (działa od etapu 3)
+### 4. Własne narzędzia, skille i agenci
 
 Pierwsze własne narzędzie w kilka minut:
 
@@ -266,8 +277,6 @@ Serwery HTTP korzystają z ustawień proxy z sekcji `[network]`. Komunikaty serw
 
 ### 5. Zadania i automatyzacje bez czatu
 
-Działa od etapu 1:
-
 ```bash
 diy run "Podsumuj pliki .md w tym katalogu i zapisz wynik w podsumowanie.md"
 diy run -p ollama "Wypisz pliki"            # inny profil
@@ -278,9 +287,9 @@ diy run -C ścieżka/do/projektu "..."        # inny katalog roboczy
 echo "zadanie" | diy run -                  # zadanie ze standardowego wejścia
 ```
 
-Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane) i nie może czytać ani zmieniać plików `.env`. Komendy powłoki i katalogi spoza workspace włącza się osobno (zob. [Bezpieczeństwo](#7-bezpieczeństwo-komendy-powłoki-katalogi-i-dziennik-działa-od-etapu-4)). Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
+Agent widzi tylko katalog roboczy (ścieżki z `..` są blokowane) i nie może czytać ani zmieniać plików `.env`. Komendy powłoki i katalogi spoza workspace włącza się osobno (zob. [Bezpieczeństwo](#7-bezpieczeństwo-komendy-powłoki-katalogi-i-dziennik)). Plik `AGENTS.md` w katalogu roboczym jest wczytywany jako pamięć projektu. Postęp (wywołania narzędzi) trafia na stderr, wynik na stdout. Kody wyjścia: 0 sukces, 1 nieoczekiwany błąd, 2 błąd konfiguracji lub argumentów, 3 błąd dostawcy modelu, 130 przerwanie. Opcja `--debug` pokazuje pełny ślad błędu.
 
-#### Przepływy (działa od etapu 3)
+#### Przepływy
 
 Przepływ to plik YAML z parametrami i krokami. Kroki to wywołania narzędzi bez modelu (`tool`), zadania dla agenta (`agent`) albo funkcje Pythona (`python`). Wynik kroku jest dostępny dla kolejnych przez `${{ steps.<id>.output }}` (po polsku też `${{ kroki.<id>.wynik }}`), a parametry przez `${{ inputs.<nazwa> }}`.
 
@@ -346,7 +355,7 @@ def raport(katalog: Annotated[str, "Katalog z plikami"] = "dane", *, ctx) -> str
 
 Przepływy z `.diy/flows/` projektu są widoczne (po nazwie, w `diy flow list`), gdy katalog jest zaufany, bo mogą uruchamiać kod Pythona. Plik podany ścieżką uruchamia się zawsze. W cronie i Harmonogramie zadań klucze API trzymaj w `~/.diy/.env`.
 
-### 6. Serwer MCP (działa od etapu 3)
+### 6. Serwer MCP
 
 Wymaga dodatku: `pip install "diy-agent-toolkit[mcp]"`. Serwer wystawia przepływy (`.diy/flows/`, `~/.diy/flows/`) i własne narzędzia (`.diy/tools/`, `~/.diy/tools/`) jako narzędzia MCP. Parametry przepływu stają się schematem argumentów, a narzędzie z `@tool` ma schemat z sygnatury funkcji.
 
@@ -420,7 +429,7 @@ key = "C:/certs/serwer.key"
 # allowed_hosts = ["moj-komputer.firma.local"]  # nagłówki Host przyjmowane poza localhostem
 ```
 
-### 7. Bezpieczeństwo: komendy powłoki, katalogi i dziennik (działa od etapu 4)
+### 7. Bezpieczeństwo: komendy powłoki, katalogi i dziennik
 
 Domyślnie agent nie uruchamia komend i widzi tylko katalog roboczy. Więcej uprawnień daje się w pliku użytkownika `~/.diy/config.toml` albo opcjami `diy chat` i `diy run`. Plik projektu `.diy/config.toml` może je tylko wyłączyć (`[shell] enabled = false`), żeby obce repozytorium nie dało sobie dostępu do komputera.
 
@@ -480,7 +489,10 @@ CI (GitHub Actions) uruchamia lint, testy na Windows, macOS i Linux (Python 3.11
 
 ## Dokumentacja
 
-- [docs/plan.md](docs/plan.md): cel i zakres, stan technologii, architektura, etapy prac (ok. 13 tygodni do wersji 1.0), ryzyka i otwarte pytania.
+- [docs/samouczek.md](docs/samouczek.md): samouczek od instalacji do własnego narzędzia, agenta, przepływu i serwera MCP ([English: docs/tutorial.md](docs/tutorial.md)).
+- [examples/kursy-walut](examples/kursy-walut/): gotowy projekt z samouczka.
+- [README.en.md](README.en.md): ten dokument po angielsku.
+- [docs/plan.md](docs/plan.md): cel i zakres, stan technologii, architektura, etapy prac, ryzyka i otwarte pytania.
 - [docs/wymagania.md](docs/wymagania.md): wymagania funkcjonalne (F-01..F-66) i niefunkcjonalne (N-01..N-33).
 
 ## Licencja

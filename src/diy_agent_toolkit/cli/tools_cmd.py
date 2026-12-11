@@ -229,6 +229,13 @@ def _run_test_file(path: Path) -> int:
     if added:
         sys.path.insert(0, folder)
     name = f"diy_user_tests.{path.stem}"
+    # Moduły z tego katalogu (np. testowane narzędzie) wczytane wcześniej z innego katalogu
+    # przesłoniłyby właściwe pliki: zapomnij je, żeby import poszedł z tego katalogu.
+    for sibling in path.parent.glob("*.py"):
+        cached = sys.modules.get(sibling.stem)
+        origin = getattr(cached, "__file__", None)
+        if cached is not None and origin and Path(origin).resolve() != sibling.resolve():
+            del sys.modules[sibling.stem]
     try:
         spec = importlib.util.spec_from_file_location(name, path)
         assert spec is not None and spec.loader is not None

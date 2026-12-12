@@ -38,7 +38,7 @@ diy init
 
 Kreator pyta o dostawcę, model i klucz API, potem o proxy (jeśli pracujesz w sieci firmowej), i na końcu wysyła do modelu zapytanie testowe. Klucz trafia do `~/.diy/.env`, a profil do `~/.diy/config.toml`.
 
-Model lokalny? Uruchom Ollamę lub LM Studio i wybierz je w kreatorze. Nie potrzebujesz wtedy klucza.
+Model lokalny? Uruchom Ollamę lub LM Studio i wybierz je w kreatorze. Nie potrzebujesz wtedy klucza ani karty graficznej: instrukcja Ollamy w Dockerze na samym procesorze jest w [README](../README.md#model-lokalny-w-dockerze-ollama-na-cpu).
 
 Sprawdź, czy wszystko gra:
 

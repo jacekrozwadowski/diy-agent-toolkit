@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Model lokalny / Local model
+- Testy na modelu lokalnym bez GPU: atrapa Ollamy (`tests/fake_ollama.py`) odpowiada w formacie Ollamy (strumień, wywołania narzędzi w jednym fragmencie, pole `reasoning`, błąd 404 dla niepobranego modelu), więc testy w CI sprawdzają wbudowany profil `ollama`, brak klucza, strumieniowanie, licznik tokenów i `diy cost`, omijanie proxy firmowego, `diy doctor` i `diy init`. Testy z prawdziwą Ollamą: `pytest -m local` (bez niej pomijane).
+- README (PL/EN): Ollama w Dockerze na samym procesorze (`OLLAMA_CONTEXT_LENGTH=16384`, bo domyślne okno 4096 tokenów bez GPU nie mieści opisu narzędzi agenta), lista małych modeli do prób, `timeout` i `temperature` w profilu.
+- Zepsuty JSON argumentów narzędzia (częsty u małych modeli) wraca do modelu jako błąd z prośbą o poprawkę, najwyżej 3 razy w zadaniu. Wcześniej agent kończył pracę z pustą odpowiedzią.
+- Licznik tokenów w czacie i `/cost` działają też przy strumieniowaniu z serwerów zgodnych z OpenAI (Ollama, LM Studio, vLLM): toolkit prosi o `stream_options.include_usage`. Nowe pole profilu `stream_usage = false` wyłącza to dla serwera, który go nie obsługuje.
+- Czytelniejsze błędy dla modelu lokalnego: „serwer nie odpowiada” z poleceniem `docker start ollama` i „brak modelu” z poleceniem `ollama pull`.
+- Local model tests without a GPU (a fake Ollama server in CI, `pytest -m local` for a real one), Ollama-in-Docker instructions, repair of broken tool-call JSON, token usage in streaming for OpenAI-compatible servers (`stream_usage`), clearer local-server errors.
+
 ### Interfejs po angielsku / English interface
 - Interfejs po polsku albo po angielsku (F-36): pomoc i komunikaty wszystkich poleceń, czat (TUI i `--plain`), `diy doctor`, błędy i podpowiedzi, przepływy, serwer MCP, prompty agenta i agenta-konstruktora oraz szablony `diy new` (`templates/en/`). Język wybierany kolejno: zmienna `DIY_LANG` (`pl`, `en`, `auto`), sekcja `[ui] lang` w `~/.diy/config.toml`, język systemu (polski system daje polski interfejs, każdy inny angielski). Teksty w kodzie zostają po polsku w `tr()`, tłumaczenia w `locales/en.py`; test sprawdza, że każdy tekst ma tłumaczenie z tymi samymi wstawkami. Bez nowych zależności.
 - English or Polish user interface (F-36), chosen by `DIY_LANG`, `[ui] lang` in `~/.diy/config.toml` or the system language.

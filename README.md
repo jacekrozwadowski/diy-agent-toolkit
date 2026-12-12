@@ -92,6 +92,7 @@ base_url = "http://localhost:11434/v1"
 model = "qwen3"
 # opcjonalnie: temperature, timeout (s), max_retries,
 # pdf = "auto" | "model" | "text"   (jak model czyta PDF-y, zob. niżej)
+# stream_usage = false              (serwer bez stream_options, zob. model lokalny)
 ```
 
 Dostawcy (`provider`): `openai`, `openai-compatible` (wymaga `base_url`), `anthropic` i `mistral`. U Anthropica i Mistrala `base_url` jest opcjonalny (np. bramka firmowa przed API). Gdy profil nie podaje `api_key_env`, klucz jest brany ze zmiennej `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` albo `MISTRAL_API_KEY`. Ustawienia proxy z sekcji `[network]` działają u wszystkich dostawców. W trakcie czatu `/model claude` przełącza na inny profil, także innego dostawcy.
@@ -190,6 +191,41 @@ system_certs = true                 # CA firmy z magazynu systemu (Windows, macO
 ```
 
 Login i hasło do proxy są tylko w `~/.diy/.env` albo w magazynie haseł (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`; zob. [dodatek `[keyring]`](#klucze-w-systemowym-magazynie-haseł-dodatek-keyring)), nigdy w `config.toml`, i nie pojawiają się w komunikatach. Bez sekcji `[network]` działają standardowe zmienne `HTTPS_PROXY`, `HTTP_PROXY` i `NO_PROXY` (także z pliku `.env`). Obsługiwane jest logowanie Basic; proxy wymagające NTLM lub Kerberosa bez hasła nie są obsługiwane.
+
+#### Model lokalny w Dockerze (Ollama na CPU)
+
+Model lokalny nie wymaga karty graficznej: mały model (1,5–3 mld parametrów) działa na zwykłym procesorze, wolniej niż w chmurze, ale wystarczająco do prób i prostych zadań. Dane nie opuszczają komputera i nie potrzeba klucza API. Najprościej uruchomić Ollamę z oficjalnego obrazu Dockera:
+
+```bash
+docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama \
+       -e OLLAMA_CONTEXT_LENGTH=16384 ollama/ollama
+docker exec ollama ollama pull qwen2.5:1.5b     # ok. 1 GB, jednorazowo
+```
+
+`OLLAMA_CONTEXT_LENGTH` jest ważne: bez karty graficznej Ollama domyślnie daje modelowi okno 4096 tokenów, a sam opis narzędzi agenta ma ich ok. 5–6 tys. Przy za małym oknie Ollama po cichu ucina początek rozmowy i model „zapomina” narzędzia. Wolumen `ollama` przechowuje pobrane modele po usunięciu kontenera. Potem:
+
+```bash
+diy init -y --provider ollama --model qwen2.5:1.5b   # profil ollama, test połączenia
+diy doctor -p ollama                                 # albo samo sprawdzenie
+diy chat -p ollama -m qwen2.5:1.5b                   # bez zmiany profilu
+```
+
+Wbudowany profil `ollama` wskazuje `http://localhost:11434/v1` i nie używa klucza. Połączenia z `localhost` i `127.0.0.1` zawsze omijają proxy firmowe. Na wolnym procesorze pierwsza odpowiedź trwa dłużej (wczytanie modelu, przetworzenie opisu narzędzi), więc warto wydłużyć czas oczekiwania w profilu:
+
+```toml
+[profiles.ollama]
+model = "qwen2.5:1.5b"
+timeout = 600          # sekundy; domyślnie 120
+temperature = 0        # mniej przypadkowe wywołania narzędzi
+```
+
+| Model | Pobranie | Uwagi na CPU |
+| --- | --- | --- |
+| `qwen2.5:1.5b` | ok. 1 GB | Najszybszy; proste zadania i pojedyncze narzędzia |
+| `qwen2.5:3b`, `llama3.2:3b` | ok. 2 GB | Pewniejsze wywołania narzędzi, około dwa razy wolniej |
+| `qwen3` (domyślny w profilu `ollama`) | ok. 5 GB | Bez GPU wolny; na komputer z kartą graficzną |
+
+Zatrzymanie i ponowne uruchomienie: `docker stop ollama`, `docker start ollama`. Gdy serwer nie działa albo model nie jest pobrany, `diy` mówi to wprost i podaje polecenie, które to naprawia. Licznik tokenów i `diy cost` działają także z Ollamą (koszt zostaje pusty, bo model lokalny nie ma ceny w `[prices]`). Serwer, który odrzuca pole `stream_options`, obsłuży profil z `stream_usage = false`. Małe modele czasem wysyłają zepsute argumenty narzędzi; agent odsyła wtedy modelowi błąd i prosi o poprawkę (najwyżej 3 razy w jednym zadaniu).
 
 ### 3. Czat z agentem
 
@@ -551,6 +587,7 @@ py -3.13 -m venv .venv
 pip install -e ".[dev]"
 
 pytest --cov          # testy (bez sieci i bez klucza API: atrapa modelu)
+pytest -m local       # testy z prawdziwą Ollamą (zob. model lokalny w Dockerze)
 ruff check .          # lint
 ruff format .         # formatowanie
 mypy                  # typy

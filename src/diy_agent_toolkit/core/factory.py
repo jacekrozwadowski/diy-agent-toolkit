@@ -450,7 +450,10 @@ def build_agent(
     ):
         if note:
             system_prompt = f"{system_prompt.rstrip()}\n\n{note}\n"
-    middleware: list[Any] = [TodoListMiddleware()]
+    from diy_agent_toolkit.core.repair import invalid_tool_call_middleware
+
+    # Zepsuty JSON argumentów (częsty u małych modeli lokalnych) wraca do modelu jako błąd.
+    middleware: list[Any] = [TodoListMiddleware(), invalid_tool_call_middleware()]
     if tool_log is not None:
         middleware.append(tool_log)
 

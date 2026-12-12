@@ -1076,4 +1076,11 @@ MESSAGES: dict[str, str] = {
     "Zapisz klucz (wartość wpisujesz bez echa, więc nie trafia do historii powłoki).": "Save a key (you type the value without echo, so it does not end up in the shell history).",
     "Przenieś klucz z ~/.diy/.env do magazynu haseł albo odwrotnie.": "Move a key from ~/.diy/.env to the password store or the other way round.",
     "Usuń klucz z magazynu haseł i z ~/.diy/.env (zmienne środowiskowe zostają).": "Delete a key from the password store and from ~/.diy/.env (environment variables stay).",
+    # Model lokalny (1.1)
+    "Profil {name!r}: pole stream_usage musi mieć wartość true albo false.": "Profile {name!r}: the stream_usage field must be true or false.",
+    "Serwer modelu lokalnego {where} nie odpowiada.": "The local model server {where} is not responding.",
+    "Uruchom Ollamę (`ollama serve`, w Dockerze `docker start ollama`) albo serwer w LM Studio i sprawdź port w base_url profilu.": "Start Ollama (`ollama serve`, in Docker `docker start ollama`) or the LM Studio server and check the port in the profile's base_url.",
+    "Serwer lokalny {where} nie ma modelu {model!r}.": "The local server {where} does not have the model {model!r}.",
+    "Pobierz go: `ollama pull {model}` (Ollama w Dockerze: `docker exec ollama ollama pull {model}`), w LM Studio wczytaj model. Pobrane modele pokazuje `ollama list`.": "Download it: `ollama pull {model}` (Ollama in Docker: `docker exec ollama ollama pull {model}`); in LM Studio, load the model. `ollama list` shows downloaded models.",
+    "Błąd: argumenty wywołania narzędzia {name} to nie jest poprawny JSON: {args}. Wywołaj narzędzie jeszcze raz z poprawnym obiektem JSON.": "Error: the arguments of the {name} tool call are not valid JSON: {args}. Call the tool again with a valid JSON object.",
 }

@@ -107,6 +107,14 @@ class Profile:
     # Jak model czyta PDF-y (F-18): "model" (sam, przez read_file), "text" (tekst
     # i tabele z narzędzia read_pdf, dodatek [pdf]) albo "auto" (zależnie od dostawcy).
     pdf: str = "auto"
+    # Zużycie tokenów w odpowiedziach strumieniowanych (stream_options.include_usage).
+    # None = włączone dla OpenAI i serwerów zgodnych z jego API (Ollama, LM Studio, vLLM).
+    stream_usage: bool | None = None
+
+    def wants_stream_usage(self) -> bool:
+        if self.stream_usage is not None:
+            return self.stream_usage
+        return self.provider in ("openai", "openai-compatible")
 
     def pdf_mode(self) -> str:
         """``"model"`` albo ``"text"``. Domyślnie PDF czytają same modele OpenAI
@@ -259,6 +267,12 @@ def validate_profile(profile: Profile) -> None:
                 name=profile.name, pdf=profile.pdf
             ),
             hint=tr("Dozwolone: {x}.").format(x=", ".join(PDF_MODES)),
+        )
+    if profile.stream_usage is not None and not isinstance(profile.stream_usage, bool):
+        raise ConfigError(
+            tr("Profil {name!r}: pole stream_usage musi mieć wartość true albo false.").format(
+                name=profile.name
+            )
         )
 
 

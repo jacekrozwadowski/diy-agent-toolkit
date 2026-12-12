@@ -24,7 +24,7 @@ The toolkit's messages are in Polish, and so are the names in the example (`kurs
 mkdir kursy; cd kursy
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,pdf]"
+pip install "diy_agent_toolkit-1.1.0-py3-none-any.whl[mcp,pdf]"
 diy --version
 ```
 

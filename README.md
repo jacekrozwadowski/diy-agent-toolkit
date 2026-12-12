@@ -17,7 +17,7 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 ## Szybki start
 
 ```bash
-pip install diy_agent_toolkit-1.0.0-py3-none-any.whl   # plik z GitHub Releases
+pip install diy_agent_toolkit-1.1.0-py3-none-any.whl   # plik z GitHub Releases
 diy init                           # dostawca, model, klucz API, test połączenia
 diy doctor                         # sprawdzenie instalacji
 cd moj-projekt && diy              # czat z agentem w tym katalogu
@@ -29,13 +29,13 @@ Pierwsze własne narzędzie, agent, przepływ i serwer MCP krok po kroku: **[sam
 
 ### 1. Instalacja
 
-Pobierz plik `diy_agent_toolkit-1.0.0-py3-none-any.whl` z zakładki **Releases** repozytorium na GitHubie i zainstaluj go (najlepiej w środowisku wirtualnym):
+Pobierz plik `diy_agent_toolkit-1.1.0-py3-none-any.whl` z zakładki **Releases** repozytorium na GitHubie i zainstaluj go (najlepiej w środowisku wirtualnym):
 
 ```bash
-pip install diy_agent_toolkit-1.0.0-py3-none-any.whl
+pip install diy_agent_toolkit-1.1.0-py3-none-any.whl
 # dodatki opcjonalne: MCP, dostawca Mistral AI, czytanie PDF albo wszystko naraz:
-pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,mistral,pdf]"
-pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
+pip install "diy_agent_toolkit-1.1.0-py3-none-any.whl[mcp,mistral,pdf]"
+pip install "diy_agent_toolkit-1.1.0-py3-none-any.whl[all]"
 ```
 
 Dodatek do zainstalowanego już toolkitu: `pip install "diy-agent-toolkit[pdf]"` (pip doinstaluje tylko brakujące paczki z PyPI).
@@ -45,8 +45,8 @@ Można też użyć `pipx install <plik.whl>` lub `uv tool install <plik.whl>`. P
 Instalacja bez internetu (np. na komputerze w odciętej sieci): na komputerze z siecią pobierz wszystkie wheele dla docelowego systemu i Pythona, przenieś katalog i zainstaluj z niego:
 
 ```bash
-pip download -d wheele --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
-pip install --no-index --find-links wheele "diy_agent_toolkit-1.0.0-py3-none-any.whl[all]"
+pip download -d wheele --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.1.0-py3-none-any.whl[all]"
+pip install --no-index --find-links wheele "diy_agent_toolkit-1.1.0-py3-none-any.whl[all]"
 ```
 
 ### 2. Konfiguracja

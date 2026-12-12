@@ -161,18 +161,18 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 
 Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach.
 
-Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [CHANGELOG.md](../CHANGELOG.md)).
+Stan z 12 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026) i 1.1.0 (12 grudnia 2026); lista zmian w [CHANGELOG.md](../CHANGELOG.md).
 
-**Wydanie 1.1** (zakres ustalony 11 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-11))
+**Wydanie 1.1** (zakres ustalony 11 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-11)): cały zakres zrobiony, wydane 12 grudnia 2026 jako 1.1.0.
 
 | Zakres | Wymagania |
 | --- | --- |
-| Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`) | F-09 |
+| Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`), **zrobione** | F-09 |
 | Klucze w systemowym magazynie haseł (dodatek `[keyring]`, polecenie `diy keys`), **zrobione** | F-35 |
 | Interfejs po angielsku z wyborem języka (`DIY_LANG`, `[ui] lang`, język systemu), **zrobione** | F-36 |
-| Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI | F-19 |
-| Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta | F-23 |
-| Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows | F-43 |
+| Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI, **zrobione** | F-19 |
+| Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta, **zrobione** | F-23 |
+| Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows, **zrobione** | F-43 |
 | Testy scenariuszy na modelu lokalnym: atrapa Ollamy w testach automatycznych (CI bez modelu i bez GPU), testy z prawdziwą Ollamą (`pytest -m local`), instrukcja Ollamy w Dockerze na CPU i lista modeli do prób, naprawa zepsutego JSON-u argumentów narzędzi, **zrobione** | ryzyko „model lokalny słabo wywołuje narzędzia” |
 
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.

@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
+Drugie wydanie: kalkulator kosztów, klucze w systemowym magazynie haseł, interfejs po angielsku, zagnieżdżeni podagenci z własnymi uprawnieniami, izolacja skilli i testy na modelu lokalnym. Bez zmian niezgodnych wstecz: dotychczasowe `config.toml`, `.env`, agenci, narzędzia i przepływy z 1.0.0 działają bez zmian. Nowe sekcje konfiguracji (`[agents]`, `[prices."<model>"]`, `[ui]`) i dodatek `[keyring]` są opcjonalne.
+
+Second release: cost calculator, keys in the system keyring, English interface, nested subagents with their own permissions, skill isolation and local model tests. No breaking changes: `config.toml`, `.env`, agents, tools and flows from 1.0.0 keep working.
+
+### Aktualizacja / Upgrade
+- `pip install --upgrade diy_agent_toolkit-1.1.0-py3-none-any.whl` (z dodatkami jak wcześniej, np. `"...whl[mcp,pdf,keyring]"`). Po aktualizacji `diy doctor` sprawdza m.in. magazyn haseł i drzewo podagentów.
+- Na systemie innym niż polski interfejs przełącza się na angielski; `DIY_LANG=pl` albo `[ui] lang = "pl"` w `~/.diy/config.toml` zostawia polski.
+- Agent z polem `skills` nie czyta już plików cudzych skilli (F-43). Jeśli agent korzystał z takich plików, dopisz te skille do jego pola `skills`.
+
 ### Model lokalny / Local model
 - Testy na modelu lokalnym bez GPU: atrapa Ollamy (`tests/fake_ollama.py`) odpowiada w formacie Ollamy (strumień, wywołania narzędzi w jednym fragmencie, pole `reasoning`, błąd 404 dla niepobranego modelu), więc testy w CI sprawdzają wbudowany profil `ollama`, brak klucza, strumieniowanie, licznik tokenów i `diy cost`, omijanie proxy firmowego, `diy doctor` i `diy init`. Testy z prawdziwą Ollamą: `pytest -m local` (bez niej pomijane).
 - README (PL/EN): Ollama w Dockerze na samym procesorze (`OLLAMA_CONTEXT_LENGTH=16384`, bo domyślne okno 4096 tokenów bez GPU nie mieści opisu narzędzi agenta), lista małych modeli do prób, `timeout` i `temperature` w profilu.
@@ -27,12 +38,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 - Uprawnienia podagenta z jego pliku (F-23): `read_only` i `approve` z definicji podagenta działają na jego narzędzia; `read_only` i zgody agenta wywołującego obowiązują też podagentów, więc podagent nigdy nie ma szerszych uprawnień.
 - Izolacja skilli (F-43): agent z polem `skills` czyta tylko pliki swoich skilli we wszystkich narzędziach plikowych (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), także przez `.diy/skills/` w workspace, katalogi z `[access]` i trasy skilli innych agentów. Ścieżki sprawdzane po rozwiązaniu `..` i symlinków, na Windows bez wielkości liter. Przy włączonej powłoce to nie jest izolacja (opisane w README).
 
+### CI
+- Test instalacji wheela uruchamia polecenia z polskim interfejsem (`DIY_LANG=pl`) i sprawdza angielskie szablony `diy new`.
+
 ### Dokumentacja
 - Plan wydania 1.1: zagnieżdżeni podagenci (F-19) oraz `read_only` i `approve` z pliku podagenta (F-23).
 - Plan wydania 1.1: izolacja skilli (F-43), czyli pole `skills` ogranicza odczyt plików skilli, a nie tylko ich listę.
 - `docs/plan.md`: `write_todos` nie jest wbudowanym narzędziem deepagents; listę zadań dodaje toolkit przez `TodoListMiddleware`.
 
-## [1.0.0] - 2026-12
+## [1.0.0] - 2026-12-11
 
 Pierwsze wydanie. Działa na Windows, macOS i Linux z Pythonem 3.11–3.14, instaluje się z czystego wheela `py3-none-any` bez kompilacji i zewnętrznych programów.
 

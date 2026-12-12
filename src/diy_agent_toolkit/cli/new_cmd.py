@@ -357,12 +357,13 @@ def new_flow(
 
 def _builder_model(target: Target, profile_name: str | None) -> tuple[Any, Any, Any]:
     """Model dla agenta-konstruktora: (model, profil, ustawienia)."""
-    from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core import config, providers, usage
 
     root = target.project
     config.load_env_files(root)
     settings = config.load_settings(root)
     profile = settings.profile(profile_name)
+    usage.set_source("new")  # kalkulator kosztów (F-09)
     return providers.build_chat_model(profile, settings.network), profile, settings
 
 
@@ -462,7 +463,7 @@ def _build_flow_text(
     """Agent-konstruktor (F-59): model pisze plik, toolkit go sprawdza i odsyła błędy."""
     import sys
 
-    from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core import config, providers, usage
     from diy_agent_toolkit.core.flow_builder import build_flow
     from diy_agent_toolkit.core.registry import load_registry
 
@@ -471,6 +472,7 @@ def _build_flow_text(
     settings = config.load_settings(root)
     profile = settings.profile(profile_name)
     registry = load_registry(root, settings)
+    usage.set_source("new")  # kalkulator kosztów (F-09)
     model = providers.build_chat_model(profile, settings.network)
 
     def progress(attempt: int, errors: list[str]) -> None:

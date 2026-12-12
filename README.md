@@ -117,6 +117,33 @@ diy doctor --offline       # bez sieci: bez testu modelu i serwerów MCP
 diy doctor --json          # wynik dla skryptów; kod wyjścia 1, gdy są błędy
 ```
 
+#### Koszt i zużycie tokenów: `/cost` i `diy cost`
+
+Każde wywołanie modelu (czat, `diy run`, przepływy, serwer MCP, podagenci, `diy new --opis`) zapisuje tokeny wejścia, wyjścia i z cache w `~/.diy/threads.sqlite`, osobno dla każdego profilu i modelu. Ceny podajesz sam w `config.toml` (USD za 1 mln tokenów; toolkit nie ma wbudowanej tabeli cen, bo te się zmieniają). Nazwa w cudzysłowie musi być dokładnie taka jak pole `model` w profilu (`/model` ją pokazuje). `cache_read` i `cache_write` są opcjonalne, bez nich tokeny z cache liczą się po cenie `input`:
+
+```toml
+[prices."gpt-4.1"]
+input = 2.0
+output = 8.0
+cache_read = 0.5
+
+[prices."claude-sonnet-4-5"]
+input = 3.0
+output = 15.0
+cache_read = 0.3
+cache_write = 3.75
+```
+
+```bash
+diy cost                   # od ostatniego resetu, każdy profil i model
+diy cost --all             # cała historia
+diy cost -p openai --json  # jeden profil, wynik dla skryptów
+diy cost reset             # licz od zera (wszystkie profile); historia zostaje
+diy cost reset -p openai   # tylko jeden profil
+```
+
+W czacie `/cost` pokazuje to samo oraz zużycie bieżącej rozmowy, `/cost reset [profil]` zeruje liczniki, a `/cost all` pokazuje całą historię. Gdy serwer nie podaje zużycia (część serwerów lokalnych), wynik to „brak danych”, a nie zero.
+
 ### Praca za proxy firmowym
 
 `diy init` pyta, czy łączysz się przez proxy, albo przyjmuje opcje:
@@ -151,7 +178,7 @@ Otwiera interaktywny czat w bieżącym katalogu (workspace). Agent widzi tylko t
 - Przy zapisie lub zmianie pliku pojawia się okno z diffem: **t** (tak), **n** (nie), **z** (zawsze dla tego narzędzia do końca sesji).
 - **Enter** wysyła, **Shift+Enter**, **Ctrl+J** albo `\` na końcu linii dodaje nową linię, **↑/↓** przewija historię wpisów, **Esc** lub **Ctrl+C** przerywa odpowiedź, **Ctrl+D** kończy.
 - `@ścieżka` dołącza plik do wiadomości, np. `Popraw literówki w @docs/plan.md`. Po wpisaniu `@` pojawiają się podpowiedzi plików (↑/↓, Tab lub Enter wstawia). `@katalog/` dołącza listę plików, a ścieżkę ze spacją ujmij w cudzysłów: `@"moje notatki.md"`. Dołączane są pliki tekstowe z katalogu roboczego (do 100 KB na plik, 300 KB razem), nigdy `.env`. Obrazy (png, jpg, gif, webp) i PDF-y nie są wklejane: agent dostaje ich ścieżkę i odczytuje je narzędziem `read_file` (model musi obsługiwać obrazy), a PDF przy modelu bez obsługi PDF-ów narzędziem `read_pdf` (zob. niżej). Działa też w `--plain` i w `diy run`.
-- Polecenia: `/help`, `/model [profil lub model]`, `/tools`, `/agents`, `/new`, `/resume [nr lub id]`, `/copy [all|kod]`, `/clear`, `/exit`.
+- Polecenia: `/help`, `/model [profil lub model]`, `/tools`, `/agents`, `/cost [reset|all]`, `/new`, `/resume [nr lub id]`, `/copy [all|kod]`, `/clear`, `/exit`.
 - Kopiowanie: zaznacz tekst myszą i naciśnij Ctrl+C; Ctrl+O (lub `/copy`) kopiuje ostatnią odpowiedź, `/copy all` całą rozmowę, `/copy kod` ostatni blok kodu. Na Windows tekst trafia do schowka systemowego bez dodatkowych programów. Zaznaczenie przez sam terminal: Shift + przeciąganie myszą.
 - Rozmowy zapisują się w `~/.diy/threads.sqlite`, osobno dla każdego katalogu.
 

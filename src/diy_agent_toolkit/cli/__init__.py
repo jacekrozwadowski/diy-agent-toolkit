@@ -12,6 +12,7 @@ import typer
 from diy_agent_toolkit import COMMAND_NAME, __version__
 from diy_agent_toolkit.cli import (
     chat_cmd,
+    cost_cmd,
     doctor_cmd,
     flow_cmd,
     init_cmd,
@@ -62,6 +63,7 @@ app.add_typer(new_cmd.app, name="new")
 app.add_typer(tools_cmd.app, name="tools")
 app.add_typer(flow_cmd.app, name="flow")
 app.add_typer(mcp_cmd.app, name="mcp")
+app.add_typer(cost_cmd.app, name="cost")
 
 
 def _version(value: bool) -> None:

@@ -119,6 +119,33 @@ diy doctor --offline       # no network: no model test, no MCP servers
 diy doctor --json          # output for scripts; exit code 1 when there are errors
 ```
 
+#### Cost and token usage: `/cost` and `diy cost`
+
+Every model call (chat, `diy run`, flows, the MCP server, subagents, `diy new --opis`) stores input, output and cache tokens in `~/.diy/threads.sqlite`, separately for each profile and model. You set the prices yourself in `config.toml` (USD per 1M tokens; the toolkit has no built-in price table because prices change). The quoted name must match the profile's `model` field exactly (`/model` shows it). `cache_read` and `cache_write` are optional; without them cache tokens are charged at the `input` price:
+
+```toml
+[prices."gpt-4.1"]
+input = 2.0
+output = 8.0
+cache_read = 0.5
+
+[prices."claude-sonnet-4-5"]
+input = 3.0
+output = 15.0
+cache_read = 0.3
+cache_write = 3.75
+```
+
+```bash
+diy cost                   # since the last reset, every profile and model
+diy cost --all             # the whole history
+diy cost -p openai --json  # one profile, output for scripts
+diy cost reset             # start from zero (all profiles); history is kept
+diy cost reset -p openai   # one profile only
+```
+
+In the chat `/cost` shows the same plus the usage of the current conversation, `/cost reset [profile]` resets the counters and `/cost all` shows the whole history. When the server does not report usage (some local servers), the result is "no data" rather than zero.
+
 ### Working behind a corporate proxy
 
 `diy init` asks whether you connect through a proxy, or takes options:
@@ -153,7 +180,7 @@ Opens an interactive chat in the current folder (workspace). The agent only sees
 - When a file is written or changed, a window with the diff appears: **t** (yes), **n** (no), **z** (always for this tool until the end of the session); `y` and `a` work too.
 - **Enter** sends, **Shift+Enter**, **Ctrl+J** or `\` at the end of a line adds a new line, **↑/↓** scroll the input history, **Esc** or **Ctrl+C** stops the answer, **Ctrl+D** quits.
 - `@path` attaches a file to the message, e.g. `Fix the typos in @docs/plan.md`. Typing `@` shows file suggestions (↑/↓, Tab or Enter inserts). `@folder/` attaches the list of files, and a path with spaces goes in quotes: `@"my notes.md"`. Text files from the workspace are attached (up to 100 KB per file, 300 KB in total), never `.env`. Images (png, jpg, gif, webp) and PDFs are not pasted: the agent gets their path and reads them with the `read_file` tool (the model must support images), and a PDF with a model that cannot read PDFs with `read_pdf` (see below). Also works in `--plain` and in `diy run`.
-- Commands: `/help`, `/model [profile or model]`, `/tools`, `/agents`, `/new`, `/resume [number or id]`, `/copy [all|kod]`, `/clear`, `/exit`.
+- Commands: `/help`, `/model [profile or model]`, `/tools`, `/agents`, `/cost [reset|all]`, `/new`, `/resume [number or id]`, `/copy [all|kod]`, `/clear`, `/exit`.
 - Copying: select text with the mouse and press Ctrl+C; Ctrl+O (or `/copy`) copies the last answer, `/copy all` the whole conversation, `/copy kod` the last code block. On Windows text goes to the system clipboard without extra programs. Selecting through the terminal itself: Shift + mouse drag.
 - Conversations are saved in `~/.diy/threads.sqlite`, separately for each folder.
 

@@ -117,9 +117,11 @@ def chat(
     add_dir: AddDirOpt = None,
     add_dir_write: AddDirWriteOpt = None,
 ) -> int:
-    from diy_agent_toolkit.core import config, providers
+    from diy_agent_toolkit.core import config, providers, usage
     from diy_agent_toolkit.core.builder import pick_profile
     from diy_agent_toolkit.core.threads import ThreadStore
+
+    usage.set_source("chat")  # kalkulator kosztów (F-09)
 
     workspace = _workspace(workspace_opt)
     config.load_env_files(workspace)

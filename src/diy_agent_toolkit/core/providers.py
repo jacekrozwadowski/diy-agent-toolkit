@@ -57,11 +57,23 @@ def require_api_key(profile: Profile) -> str | None:
     return key
 
 
-def build_chat_model(profile: Profile, network: NetworkSettings | None = None) -> BaseChatModel:
+def build_chat_model(
+    profile: Profile, network: NetworkSettings | None = None, *, track_usage: bool = True
+) -> BaseChatModel:
     """Tworzy model czatu dla profilu. Nie łączy się jeszcze z serwerem.
 
-    ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34).
+    ``network`` to ustawienia proxy i certyfikatów z sekcji [network] (F-34). Model zapisuje
+    zużycie tokenów do kalkulatora kosztów (F-09), chyba że ``track_usage=False``.
     """
+    model = _build_model(profile, network)
+    if track_usage:
+        from diy_agent_toolkit.core import usage
+
+        usage.track(model, profile.name, profile.model)
+    return model
+
+
+def _build_model(profile: Profile, network: NetworkSettings | None) -> BaseChatModel:
     key = require_api_key(profile)
     if profile.provider == "anthropic":
         return _anthropic_model(profile, key, network)

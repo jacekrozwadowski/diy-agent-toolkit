@@ -120,8 +120,9 @@ def serve(
 ) -> int:
     from dataclasses import replace
 
-    from diy_agent_toolkit.core import mcp_server
+    from diy_agent_toolkit.core import mcp_server, usage
 
+    usage.set_source("mcp")  # kalkulator kosztów (F-09)
     mcp_server.require_mcp()
     if not http and any(v is not None for v in (host, port, cert, key)):
         raise ConfigError(

@@ -94,6 +94,7 @@ base_url = "http://localhost:11434/v1"
 model = "qwen3"
 # optional: temperature, timeout (s), max_retries,
 # pdf = "auto" | "model" | "text"   (how the model reads PDFs, see below)
+# stream_usage = false              (server without stream_options, see local model)
 ```
 
 Providers (`provider`): `openai`, `openai-compatible` (requires `base_url`), `anthropic` and `mistral`. For Anthropic and Mistral `base_url` is optional (e.g. a company gateway in front of the API). When a profile has no `api_key_env`, the key is read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `MISTRAL_API_KEY`. Proxy settings from `[network]` apply to all providers. During a chat, `/model claude` switches to another profile, also of another provider.
@@ -192,6 +193,41 @@ system_certs = true                 # company CA from the system store (Windows,
 ```
 
 The proxy user name and password are only kept in `~/.diy/.env` or in the keyring (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`; see the [`[keyring]` extra](#keys-in-the-system-keyring-keyring-extra)), never in `config.toml`, and never appear in messages. Without a `[network]` section the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables work (also from a `.env` file). Basic authentication is supported; proxies requiring NTLM or Kerberos without a password are not.
+
+#### A local model in Docker (Ollama on CPU)
+
+A local model does not need a graphics card: a small model (1.5–3 billion parameters) runs on an ordinary CPU, slower than the cloud but good enough for trying things out and for simple tasks. Data never leaves the computer and no API key is needed. The simplest way is Ollama from its official Docker image:
+
+```bash
+docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama \
+       -e OLLAMA_CONTEXT_LENGTH=16384 ollama/ollama
+docker exec ollama ollama pull qwen2.5:1.5b     # about 1 GB, once
+```
+
+`OLLAMA_CONTEXT_LENGTH` matters: without a graphics card Ollama gives the model a 4096-token window by default, while the agent's tool descriptions alone take about 5–6 thousand. With a window that is too small, Ollama silently cuts the start of the conversation and the model "forgets" its tools. The `ollama` volume keeps downloaded models when the container is removed. Then:
+
+```bash
+diy init -y --provider ollama --model qwen2.5:1.5b   # ollama profile, connection test
+diy doctor -p ollama                                 # or just a check
+diy chat -p ollama -m qwen2.5:1.5b                   # without changing the profile
+```
+
+The built-in `ollama` profile points to `http://localhost:11434/v1` and uses no key. Connections to `localhost` and `127.0.0.1` always bypass the corporate proxy. On a slow CPU the first answer takes longer (loading the model, processing the tool descriptions), so give the profile a longer timeout:
+
+```toml
+[profiles.ollama]
+model = "qwen2.5:1.5b"
+timeout = 600          # seconds; default 120
+temperature = 0        # less random tool calls
+```
+
+| Model | Download | Notes on CPU |
+| --- | --- | --- |
+| `qwen2.5:1.5b` | about 1 GB | Fastest; simple tasks and single tools |
+| `qwen2.5:3b`, `llama3.2:3b` | about 2 GB | More reliable tool calls, about twice as slow |
+| `qwen3` (default in the `ollama` profile) | about 5 GB | Slow without a GPU; for a computer with a graphics card |
+
+Stop and start again: `docker stop ollama`, `docker start ollama`. When the server is not running or the model is not downloaded, `diy` says so plainly and shows the command that fixes it. The token counter and `diy cost` also work with Ollama (the cost stays empty, because a local model has no price in `[prices]`). A server that rejects the `stream_options` field works with `stream_usage = false` in the profile. Small models sometimes send broken tool arguments; the agent then sends the error back to the model and asks for a fix (at most 3 times per task).
 
 ### 3. Chatting with an agent
 
@@ -551,6 +587,7 @@ python -m venv .venv            # or on Windows: py -3.13 -m venv .venv
 pip install -e ".[dev]"
 
 pytest --cov          # tests (no network and no API key: a fake model)
+pytest -m local       # tests with a real Ollama (see the local model in Docker)
 ruff check .          # lint
 ruff format .         # formatting
 mypy                  # types

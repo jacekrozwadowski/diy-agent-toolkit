@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from diy_agent_toolkit.core.config import DEFAULT_KEY_ENV, Profile, validate_profile
 from diy_agent_toolkit.core.errors import ConfigError, ProviderError
-from diy_agent_toolkit.core.network import NetworkSettings, build_http_clients
+from diy_agent_toolkit.core.network import ALWAYS_DIRECT, NetworkSettings, build_http_clients
 from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
@@ -98,9 +98,11 @@ def _build_model(profile: Profile, network: NetworkSettings | None) -> BaseChatM
     }
     if profile.base_url:
         kwargs["base_url"] = profile.base_url
-    if profile.provider == "openai":
-        # Zużycie tokenów także przy strumieniowaniu (licznik w czacie, F-08). LangChain
-        # włącza to sam tylko bez własnego klienta HTTP, a za proxy go podajemy.
+    if profile.wants_stream_usage():
+        # Zużycie tokenów także przy strumieniowaniu (licznik w czacie, F-08, i /cost,
+        # F-09). LangChain włącza to sam tylko dla OpenAI bez własnego klienta HTTP.
+        # Ollama, LM Studio, vLLM i llama.cpp obsługują stream_options.include_usage;
+        # serwer, który go odrzuca, wyłącza się polem profilu stream_usage = false.
         kwargs["stream_usage"] = True
     if profile.temperature is not None:
         kwargs["temperature"] = profile.temperature
@@ -188,6 +190,16 @@ _DEFAULT_HOSTS = {
 }
 
 
+def is_local(profile: Profile) -> bool:
+    """Czy profil wskazuje serwer modelu na tym komputerze (Ollama, LM Studio)."""
+    from urllib.parse import urlsplit
+
+    if profile.provider != "openai-compatible" or not profile.base_url:
+        return False
+    host = (urlsplit(profile.base_url).hostname or "").lower()
+    return host in ALWAYS_DIRECT or host.startswith("127.")
+
+
 def _api_where(profile: Profile) -> str:
     if profile.base_url:
         return profile.base_url
@@ -223,7 +235,7 @@ def describe_provider_error(
         return None
 
     if isinstance(exc, sdk.APIConnectionError):
-        return _connection_error(exc, where, network)
+        return _connection_error(exc, where, network, local=is_local(profile))
     if isinstance(exc, sdk.APIStatusError):
         friendly = _status_message(exc.status_code, profile, where)
         return friendly or ProviderError(
@@ -271,6 +283,17 @@ def _status_message(status: int, profile: Profile, where: str) -> ProviderError 
             ),
             hint=tr("Sprawdź uprawnienia klucza API i dostęp do tego modelu na koncie."),
         )
+    if status == 404 and is_local(profile):
+        return ProviderError(
+            tr("Serwer lokalny {where} nie ma modelu {model!r}.").format(
+                model=profile.model, where=where
+            ),
+            hint=tr(
+                "Pobierz go: `ollama pull {model}` (Ollama w Dockerze: "
+                "`docker exec ollama ollama pull {model}`), w LM Studio wczytaj model. "
+                "Pobrane modele pokazuje `ollama list`."
+            ).format(model=profile.model),
+        )
     if status == 404:
         return ProviderError(
             tr("Model {model!r} nie istnieje na serwerze {where}.").format(
@@ -311,7 +334,7 @@ def _describe_http_error(
             )
         )
     if isinstance(exc, httpx.TransportError):
-        return _connection_error(exc, where, network)
+        return _connection_error(exc, where, network, local=is_local(profile))
     return None
 
 
@@ -324,7 +347,7 @@ def _root_cause(exc: BaseException) -> BaseException:
 
 
 def _connection_error(
-    exc: BaseException, where: str, network: NetworkSettings | None
+    exc: BaseException, where: str, network: NetworkSettings | None, *, local: bool = False
 ) -> ProviderError:
     import ssl
 
@@ -354,6 +377,14 @@ def _connection_error(
                     "(certyfikaty z systemu) albo ca_bundle = ścieżka do pliku PEM z "
                     "CA firmy."
                 )
+            ),
+        )
+    if local:
+        return ProviderError(
+            tr("Serwer modelu lokalnego {where} nie odpowiada.").format(where=where),
+            hint=tr(
+                "Uruchom Ollamę (`ollama serve`, w Dockerze `docker start ollama`) albo "
+                "serwer w LM Studio i sprawdź port w base_url profilu."
             ),
         )
     return ProviderError(

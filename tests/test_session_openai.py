@@ -135,7 +135,5 @@ def test_streamed_tool_call_and_usage(
     assert TextDelta("zapisane.") in events
     assert AssistantMessage("Gotowe, zapisane.") in events
     assert all(call["stream"] for call in calls)
-    if provider == "openai":
-        assert session.usage == {"input_tokens": 20, "output_tokens": 6, "total_tokens": 26}
-    else:
-        assert session.usage == {}
+    # Licznik tokenów działa także z serwerem zgodnym z OpenAI (Ollama, LM Studio).
+    assert session.usage == {"input_tokens": 20, "output_tokens": 6, "total_tokens": 26}

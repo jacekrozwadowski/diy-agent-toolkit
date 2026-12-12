@@ -51,7 +51,8 @@ def _response(status: int) -> httpx.Response:
     ],
 )
 def test_describe_provider_error(exc: Exception, text: str) -> None:
-    err = providers.describe_provider_error(exc, OLLAMA)
+    remote = Profile(**{**OLLAMA.__dict__, "base_url": "https://llm.firma.pl/v1"})
+    err = providers.describe_provider_error(exc, remote)
     assert isinstance(err, ProviderError)
     assert text in err.message
 
@@ -77,8 +78,9 @@ def test_check_connection_unreachable() -> None:
         timeout=2,
         max_retries=0,
     )
-    with pytest.raises(ProviderError, match="połączyć"):
+    with pytest.raises(ProviderError, match="nie odpowiada") as info:
         providers.check_connection(profile)
+    assert "docker start ollama" in (info.value.hint or "")
 
 
 def test_check_connection_other_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,7 +93,7 @@ def test_check_connection_other_error(monkeypatch: pytest.MonkeyPatch) -> None:
         providers.check_connection(OLLAMA)
 
 
-def test_openai_streams_usage_but_compatible_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stream_usage_for_openai_and_compatible(monkeypatch: pytest.MonkeyPatch) -> None:
     from diy_agent_toolkit.core.config import Profile
     from diy_agent_toolkit.core.providers import build_chat_model
 
@@ -101,7 +103,17 @@ def test_openai_streams_usage_but_compatible_does_not(monkeypatch: pytest.Monkey
         Profile(name="l", provider="openai-compatible", base_url="http://localhost:1/v1")
     )
     assert cloud.stream_usage is True  # type: ignore[attr-defined]
-    assert not local.stream_usage  # type: ignore[attr-defined]
+    # Ollama, LM Studio i vLLM podają zużycie w strumieniu (stream_options.include_usage).
+    assert local.stream_usage is True  # type: ignore[attr-defined]
+    off = build_chat_model(
+        Profile(
+            name="s",
+            provider="openai-compatible",
+            base_url="http://localhost:1/v1",
+            stream_usage=False,
+        )
+    )
+    assert not off.stream_usage  # type: ignore[attr-defined]
 
 
 # --- Anthropic (etap 4) ---

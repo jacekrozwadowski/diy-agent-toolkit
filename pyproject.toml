@@ -115,6 +115,9 @@ include = ["src/", "tests/", "examples/", "docs/", "README.md", "README.en.md", 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "local: testy z prawdziwą Ollamą (pytest -m local); bez niej są pomijane",
+]
 
 [tool.coverage.run]
 source = ["diy_agent_toolkit"]

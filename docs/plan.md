@@ -173,7 +173,7 @@ Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [C
 | Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI | F-19 |
 | Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta | F-23 |
 | Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows | F-43 |
-| Testy scenariuszy na modelu lokalnym (Ollama, LM Studio) i lista sprawdzonych modeli; w 1.0 nie wykonane (brak modelu lokalnego) | ryzyko „model lokalny słabo wywołuje narzędzia” |
+| Testy scenariuszy na modelu lokalnym: atrapa Ollamy w testach automatycznych (CI bez modelu i bez GPU), testy z prawdziwą Ollamą (`pytest -m local`), instrukcja Ollamy w Dockerze na CPU i lista modeli do prób, naprawa zepsutego JSON-u argumentów narzędzi, **zrobione** | ryzyko „model lokalny słabo wywołuje narzędzia” |
 
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 
@@ -200,7 +200,7 @@ Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudo
 | --- | --- | --- |
 | deepagents (0.7.x) zmienia API między wersjami | Psują się nasze adaptery | Cienka warstwa adaptera, przypięty zakres wersji, test zgodności w CI co tydzień z najnowszą wersją |
 | Nowa zależność bez wheela na którejś platformie | Instalacja wymaga kompilatora | Kontrola `--only-binary` w CI dla każdej platformy przed wydaniem |
-| Model lokalny słabo wywołuje narzędzia | Agent nie działa na Ollamie | Lista sprawdzonych modeli, testy scenariuszy na modelu lokalnym |
+| Model lokalny słabo wywołuje narzędzia | Agent nie działa na Ollamie | Lista modeli do prób w README, testy scenariuszy na modelu lokalnym (od 1.1), zepsuty JSON argumentów wraca do modelu jako błąd, `OLLAMA_CONTEXT_LENGTH` w instrukcji Dockera |
 | PDF z tabelami bez ramek, nagłówkiem tabeli powtórzonym na kolejnej stronie lub zagnieżdżonymi komórkami | `read_pdf` oddaje tabelę jako zwykły tekst albo w kawałkach | Wtedy tekst strony w kolejności czytania; model multimodalny może czytać PDF bezpośrednio; testy na prawdziwych dokumentach (taryfy banku wypadły dobrze) |
 | Textual źle działa w starym terminalu Windows | Nieczytelny interfejs | Tryb uproszczony `--plain` |
 | Własne narzędzia to dowolny kod | Szkoda na komputerze użytkownika | Zatwierdzanie, ostrzeżenia, dziennik wywołań; brak automatycznego pobierania narzędzi z sieci |

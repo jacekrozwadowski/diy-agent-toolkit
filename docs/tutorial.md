@@ -38,7 +38,7 @@ diy init
 
 The wizard asks for the provider, model and API key, then for a proxy (if you are on a corporate network), and finally sends a test request to the model. The key goes to `~/.diy/.env`, the profile to `~/.diy/config.toml`.
 
-Local model? Start Ollama or LM Studio and pick it in the wizard; no key is needed.
+Local model? Start Ollama or LM Studio and pick it in the wizard; no key and no graphics card are needed. Instructions for Ollama in Docker on a plain CPU are in the [README](../README.en.md#a-local-model-in-docker-ollama-on-cpu).
 
 Check that everything works:
 

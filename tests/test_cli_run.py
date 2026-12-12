@@ -152,7 +152,7 @@ def test_run_provider_error_is_friendly(
     )
     assert main(["run", "-p", "lokalny", "x"]) == 3
     err = capsys.readouterr().err
-    assert "Nie udało się połączyć z http://127.0.0.1:9/v1" in err
+    assert "Serwer modelu lokalnego http://127.0.0.1:9/v1 nie odpowiada" in err
     assert "Traceback" not in err
 
 

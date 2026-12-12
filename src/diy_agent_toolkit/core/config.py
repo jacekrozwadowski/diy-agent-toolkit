@@ -123,6 +123,43 @@ class Profile:
         return os.environ.get(env) or None
 
 
+DEFAULT_MAX_DEPTH = 3
+DEFAULT_MAX_STEPS = 100
+
+
+@dataclass(frozen=True)
+class AgentLimits:
+    """Sekcja [agents]: limity podagentów (F-19).
+
+    ``max_depth`` to liczba poziomów podagentów pod agentem głównym (A → A1 → A1a to 2),
+    ``max_steps`` to limit kroków grafu jednego podagenta w jednym zadaniu.
+    """
+
+    max_depth: int = DEFAULT_MAX_DEPTH
+    max_steps: int = DEFAULT_MAX_STEPS
+
+
+def _agent_limits(raw: Any, path: Path, base: AgentLimits) -> AgentLimits:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"W pliku {path} sekcja [agents] ma zły format.")
+    unknown = set(raw) - {"max_depth", "max_steps"}
+    if unknown:
+        raise ConfigError(
+            f"W pliku {path}, sekcja [agents]: nieznane klucze {', '.join(sorted(unknown))}.",
+            hint="Dozwolone: max_depth, max_steps.",
+        )
+    values: dict[str, int] = {}
+    for key, low in (("max_depth", 0), ("max_steps", 10)):
+        if key in raw:
+            value = raw[key]
+            if not isinstance(value, int) or isinstance(value, bool) or value < low:
+                raise ConfigError(
+                    f"W pliku {path}, sekcja [agents]: {key} musi być liczbą całkowitą >= {low}."
+                )
+            values[key] = value
+    return replace(base, **values)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Wczytana konfiguracja: profile i nazwa profilu domyślnego."""
@@ -141,6 +178,8 @@ class Settings:
     project_mcp_server: Mapping[str, Any] = field(default_factory=dict)
     # Komendy powłoki, katalogi poza workspace i dziennik narzędzi (F-40..F-42).
     security: SecuritySettings = field(default_factory=SecuritySettings)
+    # Sekcja [agents]: głębokość i kroki podagentów (F-19).
+    agents: AgentLimits = field(default_factory=AgentLimits)
 
     def profile(self, name: str | None = None) -> Profile:
         """Zwraca profil o podanej nazwie albo domyślny."""
@@ -226,6 +265,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
     profiles: dict[str, Profile] = builtin_profiles()
     default_profile = "openai"
     network = NetworkSettings()
+    limits = AgentLimits()
     sources: list[Path] = []
     mcp: dict[str, dict[str, Mapping[str, Any]]] = {"user": {}, "project": {}}
     mcp_server: dict[str, Mapping[str, Any]] = {"user": {}, "project": {}}
@@ -246,6 +286,8 @@ def load_settings(workspace: Path | None = None) -> Settings:
         if not isinstance(raw_server, dict):
             raise ConfigError(f"W pliku {path} sekcja [mcp_server] ma zły format.")
         mcp_server[scope] = raw_server
+        if "agents" in data:
+            limits = _agent_limits(data["agents"], path, limits)
         if "default_profile" in data:
             default_profile = str(data["default_profile"])
         raw_network = data.get("network", {})
@@ -277,6 +319,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
         user_mcp_server=mcp_server["user"],
         project_mcp_server=mcp_server["project"],
         security=security,
+        agents=limits,
     )
 
 

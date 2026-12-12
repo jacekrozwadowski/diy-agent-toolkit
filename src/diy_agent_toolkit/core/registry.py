@@ -260,6 +260,12 @@ class Registry:
     problems: list[str] = field(default_factory=list)
     # Projekt ma własny kod, którego nie wczytano, bo katalog nie jest zaufany.
     untrusted: bool = False
+    # Limit poziomów podagentów z [agents] max_depth (F-19).
+    max_depth: int = config.DEFAULT_MAX_DEPTH
+
+    def skill_roots(self) -> tuple[Path, ...]:
+        """Katalogi skilli użytkownika i projektu (do izolacji skilli, F-43)."""
+        return tuple(d for _, d in scope_dirs(self.workspace, SKILLS_DIR))
 
     def tool(self, name: str) -> ToolEntry:
         try:
@@ -355,7 +361,7 @@ def load_registry(
     if settings is None:
         settings = config.load_settings(workspace)
     project_ok = workspace is None or (is_trusted(workspace) if trusted is None else trusted)
-    registry = Registry(workspace=workspace)
+    registry = Registry(workspace=workspace, max_depth=settings.agents.max_depth)
 
     for scope, directory in scope_dirs(workspace, TOOLS_DIR):
         if not directory.is_dir():

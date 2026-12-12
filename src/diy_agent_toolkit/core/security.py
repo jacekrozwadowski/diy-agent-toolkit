@@ -391,3 +391,57 @@ def run_command(
         timed_out=timed_out,
         truncated=truncated,
     )
+
+
+# --- izolacja skilli (F-43) ---------------------------------------------------------
+
+
+def _path_key(path: str, fold: bool) -> tuple[str, ...]:
+    parts = Path(path).parts
+    return tuple(p.casefold() for p in parts) if fold else parts
+
+
+@dataclass(frozen=True)
+class SkillGuard:
+    """Pilnuje, żeby agent z polem ``skills`` czytał tylko pliki swoich skilli (F-43).
+
+    ``roots`` to katalogi ze skillami (``~/.diy/skills``, ``<workspace>/.diy/skills``),
+    a ``allowed`` to katalogi skilli agenta. Ścieżka w katalogu skilli, która nie leży
+    w dozwolonym skillu, jest blokowana. Sprawdzamy ścieżkę dosłowną i po rozwiązaniu
+    symlinków, a na Windows bez rozróżniania wielkości liter (``fold``).
+    """
+
+    roots: tuple[tuple[tuple[str, ...], frozenset[str]], ...]
+    fold: bool = False
+
+    @classmethod
+    def build(
+        cls, roots: Iterable[Path], allowed: Iterable[Path], *, fold: bool | None = None
+    ) -> SkillGuard:
+        fold = os.name == "nt" if fold is None else fold
+        allowed_keys = set()
+        for path in allowed:
+            for variant in {os.path.abspath(path), os.path.realpath(path)}:
+                allowed_keys.add(_path_key(variant, fold))
+        entries: dict[tuple[str, ...], frozenset[str]] = {}
+        for root in roots:
+            for variant in {os.path.abspath(root), os.path.realpath(root)}:
+                key = _path_key(variant, fold)
+                names = frozenset(
+                    k[len(key)] for k in allowed_keys if len(k) == len(key) + 1 and k[:-1] == key
+                )
+                entries[key] = entries.get(key, frozenset()) | names
+        return cls(roots=tuple(entries.items()), fold=fold)
+
+    def blocks(self, path: str | Path) -> bool:
+        """``True``, gdy ``path`` leży w katalogu skilli, ale nie w skillu agenta."""
+        for variant in {os.path.abspath(path), os.path.realpath(path)}:
+            key = _path_key(variant, self.fold)
+            for root, names in self.roots:
+                if (
+                    len(key) > len(root)
+                    and key[: len(root)] == root
+                    and key[len(root)] not in names
+                ):
+                    return True
+        return False

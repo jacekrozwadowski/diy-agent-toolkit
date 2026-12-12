@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Podagenci i skille
+- Zagnieżdżeni podagenci (F-19): podagent może mieć własnych podagentów (A → A1 → A1a). Każdy poziom to pełny agent (`CompiledSubAgent` deepagents) z własnymi narzędziami, skillami, modelem, dziennikiem i zgodami w czacie. Cykl w definicjach i zbyt głębokie zagnieżdżenie to błąd konfiguracji ze wskazaniem ścieżki. Nowa sekcja `[agents]`: `max_depth` (domyślnie 3) i `max_steps` (limit kroków podagenta, domyślnie 100). Kroki podagentów w czacie z wcięciem według poziomu, drzewo podagentów w `/agents` i `diy tools list` (także `--json`), cykle i głębokość w `diy doctor`. Zgody przepływu (`approve`) obowiązują na każdym poziomie.
+- Uprawnienia podagenta z jego pliku (F-23): `read_only` i `approve` z definicji podagenta działają na jego narzędzia; `read_only` i zgody agenta wywołującego obowiązują też podagentów, więc podagent nigdy nie ma szerszych uprawnień.
+- Izolacja skilli (F-43): agent z polem `skills` czyta tylko pliki swoich skilli we wszystkich narzędziach plikowych (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), także przez `.diy/skills/` w workspace, katalogi z `[access]` i trasy skilli innych agentów. Ścieżki sprawdzane po rozwiązaniu `..` i symlinków, na Windows bez wielkości liter. Przy włączonej powłoce to nie jest izolacja (opisane w README).
+
 ### Dokumentacja
 - Plan wydania 1.1: zagnieżdżeni podagenci (F-19) oraz `read_only` i `approve` z pliku podagenta (F-23).
 - Plan wydania 1.1: izolacja skilli (F-43), czyli pole `skills` ogranicza odczyt plików skilli, a nie tylko ich listę.

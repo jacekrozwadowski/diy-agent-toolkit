@@ -29,6 +29,7 @@ from diy_agent_toolkit.core.session import (
     ToolFinished,
     ToolStarted,
     TurnResult,
+    subagent_preview,
 )
 from diy_agent_toolkit.tui import commands
 from diy_agent_toolkit.tui.app import format_usage
@@ -134,10 +135,13 @@ class PlainChat:
         if isinstance(event, FilesAttached):
             con.print(f"[dim]{escape(chr(10).join(event.notes))}[/]")
         elif isinstance(event, ToolStarted):
-            con.print(f"[cyan]●[/] {escape(event.call.preview())}")
+            pad = "  " * event.depth
+            text = subagent_preview(event.call) or event.call.preview()
+            con.print(f"{pad}[cyan]●[/] {escape(text)}")
         elif isinstance(event, ToolFinished):
             style = "red" if event.error else "dim"
-            con.print(f"  [{style}]⎿ {escape(event.preview())}[/]")
+            pad = "  " * event.depth
+            con.print(f"{pad}  [{style}]⎿ {escape(event.preview())}[/]")
         elif isinstance(event, TodosUpdated):
             icons = {"completed": "✔", "in_progress": "▶", "pending": "○"}
             lines = [

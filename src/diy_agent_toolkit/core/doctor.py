@@ -370,6 +370,7 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
     )
     for problem in registry.problems:
         report.add(section, "Problem", WARN, problem)
+    check_subagents(report, registry)
     if registry.untrusted:
         report.add(
             section,
@@ -378,6 +379,30 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
             "własny kod projektu (.diy/) nie jest wczytywany, bo katalog nie jest zaufany",
             "Zaufaj mu poleceniem: diy tools trust",
         )
+
+
+def check_subagents(report: Report, registry: Any) -> None:
+    """Drzewa podagentów (F-19): cykle, zbyt głębokie zagnieżdżenie, koszt poziomów."""
+    from diy_agent_toolkit.core.builder import try_resolve
+
+    for name in registry.agent_names():
+        if not registry.agent(name).subagents:
+            continue
+        resolved, error = try_resolve(registry, name)
+        if error:
+            report.add("Projekt", f"Agent {name}", WARN, error)
+            continue
+        assert resolved is not None
+        depth = max(d for d, _ in resolved.walk())
+        if depth >= 2:
+            count = sum(1 for d, _ in resolved.walk() if d)
+            report.add(
+                "Projekt",
+                f"Agent {name}",
+                INFO,
+                f"podagenci na {depth} poziomach ({count} łącznie, limit {registry.max_depth})",
+                "Każdy poziom ma własny kontekst i zużywa osobno tokeny.",
+            )
 
 
 # --- połączenie z modelem ---

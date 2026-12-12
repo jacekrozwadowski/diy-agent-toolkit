@@ -216,18 +216,20 @@ class Note(Static):
 class StepLine(Static):
     """Wywołanie narzędzia i jego skrócony wynik (F-03)."""
 
-    def __init__(self, preview: str) -> None:
+    def __init__(self, preview: str, depth: int = 0) -> None:
         self._call = preview
         self._result = ""
         self._error = False
+        # Kroki podagentów z wcięciem według poziomu (F-19).
+        self._indent = "  " * max(depth, 0)
         super().__init__(self._render_text(), classes="step")
 
     def _render_text(self) -> Text:
-        text = Text()
-        text.append("● ", style="bold cyan")
-        text.append(self._call, style="bold")
+        text = Text(self._indent)
+        text.append("● ", style="bold cyan" if not self._indent else "cyan")
+        text.append(self._call, style="bold" if not self._indent else "")
         if self._result:
-            text.append("\n  ⎿ ", style="dim")
+            text.append(f"\n{self._indent}  ⎿ ", style="dim")
             text.append(self._result, style="red" if self._error else "dim")
         return text
 

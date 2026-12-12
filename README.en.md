@@ -262,12 +262,24 @@ An agent file (all fields optional):
 description = "Analyzes sales data"
 prompt = "Answer with a table. Give amounts in PLN."
 tools = ["kurs_walut", "fetch__*"]   # no field = all tools, [] = none
-skills = ["weekly-report"]           # no field = all skills
+skills = ["weekly-report"]           # no field = all skills; with the field the agent reads only these
 subagents = ["researcher"]           # other agents this agent delegates subtasks to
 profile = "ollama"                   # or model = "..."
 read_only = true
 approve = ["kurs_walut"]             # extra tools that need approval in the chat
 ```
+
+**Subagents** are ordinary agents from their own files, so they can have subagents of their own (e.g. `analyst → researcher → reader`). Each level has its own tools, skills, model, `read_only` and `approve` from its file, but never wider permissions than the agent that calls it: the caller's `read_only` and approvals also apply to its subagents. In the chat approval is needed on every level, and subagent steps are shown indented. `/agents` and `diy tools list` show the subagent tree. A cycle (`a → b → a`) or too deep nesting is a configuration error that names the path; `diy doctor` reports it. Limits are set in `config.toml`:
+
+```toml
+[agents]
+max_depth = 3       # subagent levels below the main agent (default 3)
+max_steps = 100     # step limit of one subagent in one task (default 100)
+```
+
+Each level has its own context, so deep trees use more tokens.
+
+**Skill isolation:** an agent with a `skills` field can only read the files of its own skills. This covers every file tool (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), project skills in `.diy/skills/` inside the workspace, user skills from `~/.diy/skills/` (also when `[access]` exposes `~/.diy`) and the skills of other agents and subagents. Paths are checked after resolving `..` and symlinks, and case-insensitively on Windows. This is not isolation when the agent has the shell (`[shell]`): a command can read any file your account can. Your own tools from `.diy/tools/` also run with your permissions.
 
 **MCP servers** (need `pip install "diy-agent-toolkit[mcp]"`) are connected in `config.toml`; their tools are named `<server>__<tool>`:
 

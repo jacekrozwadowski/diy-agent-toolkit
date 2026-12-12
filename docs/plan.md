@@ -192,6 +192,7 @@ Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudo
 - Decyzje z 11 grudnia 2026: licencja MIT; systemowy magazyn haseł, kalkulator kosztów i angielski interfejs przechodzą do wydania 1.1; wydanie 1.0.0 publikowane jako pliki w GitHub Releases (PyPI później).
 - Decyzja z 11 grudnia 2026: zagnieżdżeni podagenci (F-19) i uprawnienia z pliku podagenta (F-23) wchodzą do wydania 1.1. Ryzyka: cykle w definicjach, koszty (każdy poziom ma własny kontekst, a deepagents dodaje na każdym poziomie podagenta general-purpose), przekazywanie zgód przez kilka poziomów grafów.
 - Decyzja z 11 grudnia 2026: izolacja skilli (F-43) wchodzi do wydania 1.1, razem z F-19 i F-23, bo zmienia ten sam kod tras i uprawnień. Test na 1.0.0 pokazał, że pole `skills` filtruje tylko `ls` katalogu głównego skilli. Przy włączonej powłoce albo `[access]` obejmującym `~/.diy` pole `skills` nadal nie jest izolacją; mówi o tym dokumentacja.
+- 12 grudnia 2026: F-19, F-23 i F-43 zrobione razem na gałęzi `etap-11-podagenci-skille`. Każdy poziom podagentów to osobny graf deepagents (`CompiledSubAgent`) z własnym backendem plików, więc widzi tylko trasy swoich skilli; strażnik ścieżek skilli działa też w katalogach z `[access]`, więc wyjątkiem pozostaje tylko powłoka (i własne narzędzia). Nowa sekcja `[agents]` (`max_depth`, `max_steps`).
 
 **Ryzyka**
 

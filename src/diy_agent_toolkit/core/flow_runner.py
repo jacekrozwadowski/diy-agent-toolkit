@@ -42,6 +42,7 @@ from diy_agent_toolkit.core.flows import (
 )
 from diy_agent_toolkit.core.runner import ToolCall
 from diy_agent_toolkit.core.security import SHELL_TOOL
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Profile, Settings
@@ -72,7 +73,9 @@ class StepFailed(DiyError):
     def __init__(
         self, step_id: str, message: str, *, exit_code: int = EXIT_FAILED, hint: str | None = None
     ) -> None:
-        super().__init__(f"Krok {step_id}: {message}", hint=hint)
+        super().__init__(
+            tr("Krok {step_id}: {message}").format(step_id=step_id, message=message), hint=hint
+        )
         self.step_id = step_id
         self.reason = message
         self.exit_code = exit_code
@@ -166,7 +169,7 @@ def parse_json_output(text: Any) -> Any:
                 return json.JSONDecoder().raw_decode(body[start:])[0]
             except ValueError:
                 pass
-    raise ValueError("odpowiedź nie jest poprawnym JSON-em (format: json)")
+    raise ValueError(tr("odpowiedź nie jest poprawnym JSON-em (format: json)"))
 
 
 def _as_list(value: Any, step_id: str) -> list[Any]:
@@ -189,7 +192,9 @@ def _as_list(value: Any, step_id: str) -> list[Any]:
     if value is None:
         return []
     raise StepFailed(
-        step_id, f"for_each wymaga listy, a dostał {type(value).__name__}.", exit_code=EXIT_CONFIG
+        step_id,
+        tr("for_each wymaga listy, a dostał {name}.").format(name=type(value).__name__),
+        exit_code=EXIT_CONFIG,
     )
 
 
@@ -453,7 +458,7 @@ class FlowEngine:
         )
         self._save()
         if status == "skipped":
-            self.emit("skip", step.id, "warunek when niespełniony")
+            self.emit("skip", step.id, tr("warunek when niespełniony"))
         else:
             self.emit("done", step.id, _preview(output), duration_s=record["duration_s"])
         return status, output, attempts
@@ -515,10 +520,14 @@ class FlowEngine:
             if self._ask_approval(step, [call]):
                 return self._invoke(entry.name, args)
             raise ApprovalRequired(
-                f"Krok {step.id}: narzędzie {entry.name} wymaga zgody, a przepływ jej nie daje. "
-                "Przebieg przerwany bez wykonania narzędzia.",
-                hint=f"Dodaj w pliku przepływu: approve: [{entry.name}] "
-                "(dla całego przepływu albo tylko w tym kroku).",
+                tr(
+                    "Krok {id}: narzędzie {name} wymaga zgody, a przepływ jej nie "
+                    "daje. Przebieg przerwany bez wykonania narzędzia."
+                ).format(id=step.id, name=entry.name),
+                hint=tr(
+                    "Dodaj w pliku przepływu: approve: [{name}] (dla całego przepływu "
+                    "albo tylko w tym kroku)."
+                ).format(name=entry.name),
             )
         return self._invoke(entry.name, args)
 
@@ -552,7 +561,7 @@ class FlowEngine:
         self.emit(
             "note",
             step.id,
-            ("Zgoda użytkownika: " if approved else "Brak zgody użytkownika: ")
+            (tr("Zgoda użytkownika: ") if approved else tr("Brak zgody użytkownika: "))
             + ", ".join(c.preview() for c in calls),
         )
         return approved
@@ -567,7 +576,7 @@ class FlowEngine:
             key = str(path.resolve())
             if key not in self._modules:
                 if not path.is_file():
-                    raise ConfigError(f"Nie ma pliku {path} (krok python).")
+                    raise ConfigError(tr("Nie ma pliku {path} (krok python).").format(path=path))
                 name = "diy_flow_steps." + re.sub(r"\W", "_", key)
                 self._modules[key] = load_python_module(path, name)
             module = self._modules[key]
@@ -579,13 +588,21 @@ class FlowEngine:
             try:
                 module = importlib.import_module(module_ref)
             except ImportError as exc:
-                raise ConfigError(f"Nie da się zaimportować {module_ref!r}: {exc}.") from None
+                raise ConfigError(
+                    tr("Nie da się zaimportować {module_ref!r}: {exc}.").format(
+                        module_ref=module_ref, exc=exc
+                    )
+                ) from None
             finally:
                 if added and folder in sys.path:
                     sys.path.remove(folder)
         func = getattr(module, func_name, None)
         if not callable(func):
-            raise ConfigError(f"W {module_ref} nie ma funkcji {func_name!r}.")
+            raise ConfigError(
+                tr("W {module_ref} nie ma funkcji {func_name!r}.").format(
+                    module_ref=module_ref, func_name=func_name
+                )
+            )
         return func  # type: ignore[no-any-return]
 
     def _chat_model(self, profile: Profile) -> Any:
@@ -694,14 +711,20 @@ class FlowEngine:
             first = result.pending[0].preview()
             if self.approver is not None:
                 raise ApprovalRequired(
-                    f"Krok {step.id}: użytkownik nie zgodził się na {first}. "
-                    "Przebieg przerwany bez wykonania tej operacji."
+                    tr(
+                        "Krok {id}: użytkownik nie zgodził się na {first}. Przebieg "
+                        "przerwany bez wykonania tej operacji."
+                    ).format(id=step.id, first=first)
                 )
             raise ApprovalRequired(
-                f"Krok {step.id}: agent chciał wykonać {first}, a przepływ nie daje zgody "
-                f"na {', '.join(names)}. Przebieg przerwany bez wykonania tej operacji.",
-                hint=f"Dodaj w pliku przepływu: approve: [{', '.join(names)}] "
-                "albo ustaw read_only: true, jeśli krok ma tylko czytać.",
+                tr(
+                    "Krok {id}: agent chciał wykonać {first}, a przepływ nie daje "
+                    "zgody na {x}. Przebieg przerwany bez wykonania tej operacji."
+                ).format(id=step.id, first=first, x=", ".join(names)),
+                hint=tr(
+                    "Dodaj w pliku przepływu: approve: [{x}] albo ustaw read_only: "
+                    "true, jeśli krok ma tylko czytać."
+                ).format(x=", ".join(names)),
             )
         return result.output
 
@@ -743,28 +766,40 @@ def flow_prompt(granted: Iterable[str]) -> str:
     """
     lines = [
         "",
-        "TRYB AUTOMATYCZNY: wykonujesz krok przepływu uruchomionego bez człowieka "
-        "(np. z harmonogramu). Nikt nie odpowie na pytania ani nie potwierdzi operacji.",
-        "- Nie pytaj o zgodę ani potwierdzenie i nie kończ odpowiedzi pytaniem. "
-        "Wykonaj zadanie do końca, a w odpowiedzi opisz, co zrobiłeś.",
-        "- Instrukcje (także w skillach), które każą poczekać na potwierdzenie użytkownika, "
-        "uznaj za spełnione dla operacji, na które przepływ daje zgodę.",
+        tr(
+            "TRYB AUTOMATYCZNY: wykonujesz krok przepływu uruchomionego bez "
+            "człowieka (np. z harmonogramu). Nikt nie odpowie na pytania ani "
+            "nie potwierdzi operacji."
+        ),
+        tr(
+            "- Nie pytaj o zgodę ani potwierdzenie i nie kończ odpowiedzi "
+            "pytaniem. Wykonaj zadanie do końca, a w odpowiedzi opisz, co "
+            "zrobiłeś."
+        ),
+        tr(
+            "- Instrukcje (także w skillach), które każą poczekać na "
+            "potwierdzenie użytkownika, uznaj za spełnione dla operacji, na "
+            "które przepływ daje zgodę."
+        ),
     ]
     granted = list(dict.fromkeys(granted))
     if granted:
         lines.append(
-            "- Przepływ zatwierdził z góry narzędzia: " + ", ".join(granted) + ". "
-            "Używaj ich bez pytania, gdy zadanie tego wymaga."
+            tr("- Przepływ zatwierdził z góry narzędzia: ")
+            + ", ".join(granted)
+            + tr(". Używaj ich bez pytania, gdy zadanie tego wymaga.")
         )
     # Celowo nie podajemy listy narzędzi bez zgody: agent, który o niej wie, rezygnuje
     # z operacji i kończy krok „sukcesem”. Zgody pilnuje toolkit (kod 4 z podpowiedzią).
     lines.append(
-        "- Gdy zadanie wymaga narzędzia (np. zapisu pliku), po prostu je wywołaj. "
-        "Nie oceniaj sam, czy masz na to zgodę, i nie rezygnuj z operacji z tego powodu: "
-        "zgód pilnuje toolkit."
+        tr(
+            "- Gdy zadanie wymaga narzędzia (np. zapisu pliku), po prostu je "
+            "wywołaj. Nie oceniaj sam, czy masz na to zgodę, i nie rezygnuj z "
+            "operacji z tego powodu: zgód pilnuje toolkit."
+        )
     )
     lines.append(
-        "- Gdy czegoś brakuje i nie da się dokończyć zadania, napisz krótko, czego brakuje."
+        tr("- Gdy czegoś brakuje i nie da się dokończyć zadania, napisz krótko, czego brakuje.")
     )
     return "\n".join(lines) + "\n"
 
@@ -946,18 +981,34 @@ class FlowContext:
             value = str(answer[ANSWER_FIELD])
             engine._data.setdefault("answers", []).append({"question": question, "answer": value})
             engine._save()
-            engine.emit("note", self.current, f"Odpowiedź: {question} → {value}")
+            engine.emit(
+                "note",
+                self.current,
+                tr("Odpowiedź: {question} → {value}").format(question=question, value=value),
+            )
             return value
         if default is not None:
-            engine.emit("note", self.current, f"{question} → {default} (domyślnie)")
+            engine.emit(
+                "note",
+                self.current,
+                tr("{question} → {default} (domyślnie)").format(question=question, default=default),
+            )
             return default
         if engine.asker is None:
             raise ApprovalRequired(
-                f"Krok {where}: przepływ pyta „{question}”, a nie ma kogo zapytać.",
-                hint="Podaj default= w ctx.ask() albo uruchom przepływ z klienta MCP, "
-                "który pozwala odpowiadać na pytania.",
+                tr("Krok {where}: przepływ pyta „{question}”, a nie ma kogo zapytać.").format(
+                    where=where, question=question
+                ),
+                hint=tr(
+                    "Podaj default= w ctx.ask() albo uruchom przepływ z klienta MCP, "
+                    "który pozwala odpowiadać na pytania."
+                ),
             )
-        raise ApprovalRequired(f"Krok {where}: użytkownik nie odpowiedział na „{question}”.")
+        raise ApprovalRequired(
+            tr("Krok {where}: użytkownik nie odpowiedział na „{question}”.").format(
+                where=where, question=question
+            )
+        )
 
     def log(self, message: str) -> None:
         """Notatka w logu przebiegu i na stderr."""

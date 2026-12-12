@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Annotated, ParamSpec
 import typer
 
 from diy_agent_toolkit.core.errors import DiyError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Settings
@@ -37,12 +38,12 @@ def guarded(func: Callable[P, int | None]) -> Callable[P, None]:
         except DiyError as exc:
             if state["debug"]:
                 traceback.print_exc()
-            eprint(f"Błąd: {exc.message}")
+            eprint(tr("Błąd: {message}").format(message=exc.message))
             if exc.hint:
-                eprint(f"Podpowiedź: {exc.hint}")
+                eprint(tr("Podpowiedź: {hint}").format(hint=exc.hint))
             code = exc.exit_code
         except KeyboardInterrupt:
-            eprint("\nPrzerwano.")
+            eprint(tr("\nPrzerwano."))
             code = 130
         except (typer.Exit, typer.Abort):
             raise
@@ -50,8 +51,10 @@ def guarded(func: Callable[P, int | None]) -> Callable[P, None]:
             if state["debug"]:
                 traceback.print_exc()
             else:
-                eprint(f"Nieoczekiwany błąd: {type(exc).__name__}: {exc}")
-                eprint("Podpowiedź: uruchom z opcją --debug, żeby zobaczyć szczegóły.")
+                eprint(
+                    tr("Nieoczekiwany błąd: {name}: {exc}").format(name=type(exc).__name__, exc=exc)
+                )
+                eprint(tr("Podpowiedź: uruchom z opcją --debug, żeby zobaczyć szczegóły."))
             code = 1
         if code:
             raise typer.Exit(code)
@@ -60,16 +63,16 @@ def guarded(func: Callable[P, int | None]) -> Callable[P, None]:
 
 
 def trust_prompt_text(workspace: object) -> str:
-    return (
-        f"Katalog {workspace} ma własne narzędzia lub serwery MCP (.diy/). "
-        "To kod uruchamiany z Twoimi uprawnieniami. Wczytywać go w tym katalogu?"
-    )
+    return tr(
+        "Katalog {workspace} ma własne narzędzia lub serwery MCP (.diy/). To kod "
+        "uruchamiany z Twoimi uprawnieniami. Wczytywać go w tym katalogu?"
+    ).format(workspace=workspace)
 
 
 def ask_yes_no(question: str) -> bool:
     """Pytanie tak/nie po polsku (t/tak, także y/yes). Domyślnie nie."""
     try:
-        answer = input(f"{question} [t/N] ")
+        answer = input(f"{question} [{tr('t/N')}] ")
     except EOFError:
         return False
     return answer.strip().lower() in ("t", "tak", "y", "yes")
@@ -91,11 +94,14 @@ def load_cli_registry(workspace: Path, settings: Settings, *, ask: bool) -> Regi
 
 def registry_notes(registry: Registry) -> list[str]:
     """Ostrzeżenia rejestru do pokazania przed pracą agenta."""
-    notes = [f"Uwaga: {p}" for p in registry.problems]
+    notes = [tr("Uwaga: {p}").format(p=p) for p in registry.problems]
     if registry.untrusted:
         notes.append(
-            "Uwaga: własne narzędzia i serwery MCP projektu (.diy/) nie zostały wczytane, "
-            "bo katalog nie jest zaufany. Zaufaj mu poleceniem: diy tools trust"
+            tr(
+                "Uwaga: własne narzędzia i serwery MCP projektu (.diy/) nie zostały "
+                "wczytane, bo katalog nie jest zaufany. Zaufaj mu poleceniem: diy tools "
+                "trust"
+            )
         )
     return notes
 
@@ -106,27 +112,27 @@ ShellOpt = Annotated[
     bool | None,
     typer.Option(
         "--shell/--no-shell",
-        help="Włącz lub wyłącz komendy powłoki agenta (domyślnie wg [shell] w config.toml).",
+        help=tr("Włącz lub wyłącz komendy powłoki agenta (domyślnie wg [shell] w config.toml)."),
         show_default=False,
-        rich_help_panel="Bezpieczeństwo",
+        rich_help_panel=tr("Bezpieczeństwo"),
     ),
 ]
 AddDirOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--add-dir",
-        metavar="KATALOG",
-        help="Daj agentowi odczyt katalogu spoza workspace (widoczny jako /zewn/<nazwa>/).",
-        rich_help_panel="Bezpieczeństwo",
+        metavar=tr("KATALOG"),
+        help=tr("Daj agentowi odczyt katalogu spoza workspace (widoczny jako /zewn/<nazwa>/)."),
+        rich_help_panel=tr("Bezpieczeństwo"),
     ),
 ]
 AddDirWriteOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--add-dir-write",
-        metavar="KATALOG",
-        help="Jak --add-dir, ale z prawem zapisu.",
-        rich_help_panel="Bezpieczeństwo",
+        metavar=tr("KATALOG"),
+        help=tr("Jak --add-dir, ale z prawem zapisu."),
+        rich_help_panel=tr("Bezpieczeństwo"),
     ),
 ]
 

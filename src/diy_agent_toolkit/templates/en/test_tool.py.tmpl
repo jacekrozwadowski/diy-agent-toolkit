@@ -1,0 +1,17 @@
+"""Test of the tool $name.
+
+Run: diy tools test $name   (or pytest, if you have it).
+Every test_* function without parameters is called; a failed assert means a failure.
+"""
+
+from $module import $func
+
+
+def test_counts_words() -> None:
+    result = $func.invoke({"text": "Alice has a cat"})
+    assert result == {"words": 4, "chars": 15}
+
+
+def test_min_length() -> None:
+    result = $func.invoke({"text": "Alice has a cat", "min_length": 3})
+    assert result["words"] == 3

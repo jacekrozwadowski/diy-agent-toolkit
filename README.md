@@ -120,6 +120,17 @@ diy keys delete MISTRAL_API_KEY               # usuń z magazynu i z ~/.diy/.env
 
 Zadania z crona i Harmonogramu zadań często nie mają dostępu do magazynu (np. zadanie Windows „uruchamiaj bez względu na to, czy użytkownik jest zalogowany”, Linux bez sesji D-Bus). Klucze dla takich zadań trzymaj w `~/.diy/.env` (`diy keys move NAZWA --to env`); komunikat o brakującym kluczu i `diy doctor` mówią, gdy klucz jest w magazynie, ale nie dało się go odczytać. `DIY_KEYRING=0` wyłącza odczyt z magazynu.
 
+#### Język interfejsu
+
+Interfejs (pomoc, komunikaty, czat, `diy doctor`, szablony `diy new`) jest po polsku albo po angielsku. Domyślnie toolkit bierze język systemu: polski system daje polski interfejs, każdy inny angielski. Zmiana na stałe w `~/.diy/config.toml`:
+
+```toml
+[ui]
+lang = "pl"   # albo "en", "auto" (język systemu)
+```
+
+albo na jedno uruchomienie zmienną `DIY_LANG` (ma pierwszeństwo), np. `DIY_LANG=en diy doctor`, w PowerShellu `$env:DIY_LANG="en"`. Agent odpowiada w języku, w którym napiszesz zadanie.
+
 #### Sprawdzenie instalacji: `diy doctor`
 
 Gdy coś nie działa, zacznij od `diy doctor`. Sprawdza wersję Pythona, zależności i dodatki (`[mcp]`, `[mistral]`, `[pdf]`, `[keyring]`), pliki konfiguracji, magazyn haseł, klucz API profilu (pokazuje tylko początek i koniec oraz to, skąd pochodzi: zmienna, plik `.env` albo magazyn haseł), proxy i certyfikaty, katalog `~/.diy`, własne narzędzia projektu, a na końcu wysyła do modelu krótkie zapytanie testowe. Przy każdym problemie podaje, co zrobić.

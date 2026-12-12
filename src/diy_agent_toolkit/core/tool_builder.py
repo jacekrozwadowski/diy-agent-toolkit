@@ -22,98 +22,64 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from diy_agent_toolkit.i18n import tr
+
 MAX_FIXES = 3
 CHECK_TIMEOUT = 90
 
-TOOL_GUIDE = """\
-Jesteś agentem-konstruktorem DIY Agent Toolkit. Piszesz własne narzędzie dla agenta LLM:
-plik Pythona z jedną funkcją z dekoratorem @tool oraz plik z testami.
+TOOL_GUIDE = tr(
+    "Jesteś agentem-konstruktorem DIY Agent Toolkit. Piszesz własne "
+    "narzędzie dla agenta LLM:\nplik Pythona z jedną funkcją z "
+    "dekoratorem @tool oraz plik z testami.\n\nWzór pliku "
+    'narzędzia:\n\n```python\n"""Krótki opis modułu."""\n\nfrom typing '
+    "import Annotated\n\nfrom diy_agent_toolkit import tool\n\n\n@tool\ndef "
+    '{name}(\n    tekst: Annotated[str, "Opis parametru dla modelu"],\n  '
+    '  limit: Annotated[int, "Opis parametru"] = 10,\n) -> dict[str, '
+    'int]:\n    """Co robi narzędzie i kiedy agent ma go użyć (jedno '
+    'lub dwa zdania)."""\n    ...\n    return {{"wynik": 1}}\n```\n\nWzór '
+    "pliku testu (funkcje test_* bez parametrów, zwykłe assert, bez "
+    "pytesta):\n\n```python\nfrom {name} import {name}\n\n\ndef "
+    'test_podstawowy() -> None:\n    wynik = {name}.invoke({{"tekst": '
+    '"Ala ma kota"}})\n    assert wynik == {{"wynik": '
+    "1}}\n```\n\nZasady:\n- Funkcja nazywa się dokładnie {name}. Opis "
+    "(docstring) i opisy parametrów (Annotated) są\n  dla modelu: pisz "
+    "je konkretnie, po polsku.\n- Zwracaj proste dane (str, int, float, "
+    "bool, list, dict), które da się zapisać jako JSON.\n- Używaj "
+    "biblioteki standardowej Pythona. Do HTTP używaj\n  `from "
+    "diy_agent_toolkit import http_client` i `with http_client() as "
+    "client:\n  client.get(url)` (httpx z ustawieniami proxy "
+    "użytkownika). Inne paczki tylko te,\n  które podał użytkownik.\n- "
+    "Narzędzie, które usuwa lub nadpisuje dane albo wysyła coś na "
+    "zewnątrz, oznacz\n  @tool(risky=True): w czacie każde wywołanie "
+    "będzie czekać na zgodę.\n- Ścieżki plików traktuj względem "
+    "bieżącego katalogu (katalogu roboczego użytkownika).\n- Błędne "
+    "dane wejściowe zgłaszaj wyjątkiem ValueError z czytelnym "
+    "komunikatem po polsku.\n- Testy nie mogą zależeć od internetu ani "
+    "plików użytkownika: część sieciową wydziel\n  do osobnej funkcji i "
+    "w teście podmień ją (np. przypisaniem w module) albo testuj "
+    "logikę\n  przetwarzania danych. Testy tworzą potrzebne pliki w "
+    "katalogu tymczasowym (tempfile).\n- Napisz od 2 do 4 testów: "
+    "typowy przypadek i co najmniej jeden brzegowy lub "
+    "błędny.\n\nOdpowiedz dwoma blokami kodu, bez komentarza poza nimi: "
+    "najpierw ```python z plikiem\n{name}.py, potem ```python z plikiem "
+    "test_{name}.py.\n"
+)
 
-Wzór pliku narzędzia:
-
-```python
-\"\"\"Krótki opis modułu.\"\"\"
-
-from typing import Annotated
-
-from diy_agent_toolkit import tool
-
-
-@tool
-def {name}(
-    tekst: Annotated[str, "Opis parametru dla modelu"],
-    limit: Annotated[int, "Opis parametru"] = 10,
-) -> dict[str, int]:
-    \"\"\"Co robi narzędzie i kiedy agent ma go użyć (jedno lub dwa zdania).\"\"\"
-    ...
-    return {{"wynik": 1}}
-```
-
-Wzór pliku testu (funkcje test_* bez parametrów, zwykłe assert, bez pytesta):
-
-```python
-from {name} import {name}
-
-
-def test_podstawowy() -> None:
-    wynik = {name}.invoke({{"tekst": "Ala ma kota"}})
-    assert wynik == {{"wynik": 1}}
-```
-
-Zasady:
-- Funkcja nazywa się dokładnie {name}. Opis (docstring) i opisy parametrów (Annotated) są
-  dla modelu: pisz je konkretnie, po polsku.
-- Zwracaj proste dane (str, int, float, bool, list, dict), które da się zapisać jako JSON.
-- Używaj biblioteki standardowej Pythona. Do HTTP używaj
-  `from diy_agent_toolkit import http_client` i `with http_client() as client:
-  client.get(url)` (httpx z ustawieniami proxy użytkownika). Inne paczki tylko te,
-  które podał użytkownik.
-- Narzędzie, które usuwa lub nadpisuje dane albo wysyła coś na zewnątrz, oznacz
-  @tool(risky=True): w czacie każde wywołanie będzie czekać na zgodę.
-- Ścieżki plików traktuj względem bieżącego katalogu (katalogu roboczego użytkownika).
-- Błędne dane wejściowe zgłaszaj wyjątkiem ValueError z czytelnym komunikatem po polsku.
-- Testy nie mogą zależeć od internetu ani plików użytkownika: część sieciową wydziel
-  do osobnej funkcji i w teście podmień ją (np. przypisaniem w module) albo testuj logikę
-  przetwarzania danych. Testy tworzą potrzebne pliki w katalogu tymczasowym (tempfile).
-- Napisz od 2 do 4 testów: typowy przypadek i co najmniej jeden brzegowy lub błędny.
-
-Odpowiedz dwoma blokami kodu, bez komentarza poza nimi: najpierw ```python z plikiem
-{name}.py, potem ```python z plikiem test_{name}.py.
-"""
-
-SKILL_GUIDE = """\
-Jesteś agentem-konstruktorem DIY Agent Toolkit. Piszesz skill: plik SKILL.md z
-instrukcjami, po które agent LLM sięga, gdy zadanie pasuje do opisu skilla.
-
-Format:
-
-```markdown
----
-name: {name}
-description: Jedno lub dwa zdania, co robi skill i KIEDY agent ma go użyć (po tym opisie
-  agent decyduje, czy czytać resztę).
----
-
-# Tytuł
-
-## Kiedy używać
-- ...
-
-## Kroki
-1. ...
-
-## Zasady
-- ...
-```
-
-Zasady:
-- Pole name ma wartość dokładnie {name}. description: maks. 1024 znaki, konkretnie.
-- Kroki mają być wykonalne narzędziami agenta: ls, glob, grep, read_file, write_file,
-  edit_file{extra_tools}.
-- Pisz po polsku, zwięźle. Gdy kroki wymagają wzoru dokumentu, umieść go w treści.
-
-Odpowiedz jednym blokiem ```markdown z całą zawartością SKILL.md, bez komentarza.
-"""
+SKILL_GUIDE = tr(
+    "Jesteś agentem-konstruktorem DIY Agent Toolkit. Piszesz skill: "
+    "plik SKILL.md z\ninstrukcjami, po które agent LLM sięga, gdy "
+    "zadanie pasuje do opisu skilla.\n\nFormat:\n\n```markdown\n---\nname: "
+    "{name}\ndescription: Jedno lub dwa zdania, co robi skill i KIEDY "
+    "agent ma go użyć (po tym opisie\n  agent decyduje, czy czytać "
+    "resztę).\n---\n\n# Tytuł\n\n## Kiedy używać\n- ...\n\n## Kroki\n1. ...\n\n## "
+    "Zasady\n- ...\n```\n\nZasady:\n- Pole name ma wartość dokładnie "
+    "{name}. description: maks. 1024 znaki, konkretnie.\n- Kroki mają "
+    "być wykonalne narzędziami agenta: ls, glob, grep, read_file, "
+    "write_file,\n  edit_file{extra_tools}.\n- Pisz po polsku, zwięźle. "
+    "Gdy kroki wymagają wzoru dokumentu, umieść go w "
+    "treści.\n\nOdpowiedz jednym blokiem ```markdown z całą zawartością "
+    "SKILL.md, bez komentarza.\n"
+)
 
 _BLOCK = re.compile(r"```([a-zA-Z]*)[^\n]*\n(.*?)```", re.DOTALL)
 
@@ -158,7 +124,7 @@ def example_args(info: dict[str, Any] | None) -> str:
     parts = []
     for name in names:
         kind = str((args.get(name) or {}).get("type", ""))
-        value = _EXAMPLE_VALUES.get(kind, '"wartość"')
+        value = _EXAMPLE_VALUES.get(kind, tr('"wartość"'))
         parts.append(f"--arg {name}={value}")
     return " ".join(parts)
 
@@ -179,9 +145,13 @@ class ToolBuild:
 
 
 def _env_without_secrets() -> dict[str, str]:
+    from diy_agent_toolkit import i18n
     from diy_agent_toolkit.core.security import shell_env
 
-    return shell_env()
+    env = shell_env()
+    # Komunikaty sprawdzenia w języku interfejsu (F-36).
+    env[i18n.ENV_VAR] = i18n.lang()
+    return env
 
 
 def check_tool_files(
@@ -195,7 +165,11 @@ def check_tool_files(
         try:
             compile(source, filename, "exec")
         except SyntaxError as exc:
-            build.errors.append(f"Błąd składni w {filename}, linia {exc.lineno}: {exc.msg}")
+            build.errors.append(
+                tr("Błąd składni w {filename}, linia {lineno}: {msg}").format(
+                    filename=filename, lineno=exc.lineno, msg=exc.msg
+                )
+            )
     if build.errors:
         return build
     with tempfile.TemporaryDirectory(prefix="diy-tool-") as tmp:
@@ -222,8 +196,10 @@ def check_tool_files(
             )
         except subprocess.TimeoutExpired:
             build.errors.append(
-                f"Testy trwały dłużej niż {timeout} s (zawieszenie, pętla albo sieć). "
-                "Testy muszą być szybkie i nie mogą korzystać z internetu."
+                tr(
+                    "Testy trwały dłużej niż {timeout} s (zawieszenie, pętla albo "
+                    "sieć). Testy muszą być szybkie i nie mogą korzystać z internetu."
+                ).format(timeout=timeout)
             )
             return build
     from diy_agent_toolkit.core.security import decode_output
@@ -233,7 +209,9 @@ def check_tool_files(
     if line is None:
         err = decode_output(proc.stderr).strip()[-1500:]
         build.errors.append(
-            f"Sprawdzenie narzędzia nie zakończyło się (kod {proc.returncode}): {err}"
+            tr("Sprawdzenie narzędzia nie zakończyło się (kod {returncode}): {err}").format(
+                returncode=proc.returncode, err=err
+            )
         )
         return build
     report = json.loads(line[len(MARKER) :])
@@ -261,7 +239,11 @@ def build_tool(
     )
     messages: list[Any] = [
         SystemMessage(content=TOOL_GUIDE.format(name=name)),
-        HumanMessage(content=f"Nazwa narzędzia: {name}\nCo ma robić:\n{description.strip()}"),
+        HumanMessage(
+            content=tr("Nazwa narzędzia: {name}\nCo ma robić:\n{description}").format(
+                name=name, description=description.strip()
+            )
+        ),
     ]
     build = ToolBuild()
     for attempt in range(1, MAX_FIXES + 2):
@@ -271,7 +253,7 @@ def build_tool(
         if len(blocks) < 2:
             build = ToolBuild(
                 code=blocks[0] if blocks else "",
-                errors=["Odpowiedź musi mieć dwa bloki ```python: narzędzie i test."],
+                errors=[tr("Odpowiedź musi mieć dwa bloki ```python: narzędzie i test.")],
             )
         else:
             build = run_check(blocks[0], blocks[1])
@@ -283,8 +265,11 @@ def build_tool(
         messages += [
             AIMessage(content=content),
             HumanMessage(
-                content="Sprawdzenie nie przeszło. Popraw kod lub testy i zwróć oba pliki "
-                "ponownie (dwa bloki ```python):\n" + "\n".join(f"- {e}" for e in build.errors)
+                content=tr(
+                    "Sprawdzenie nie przeszło. Popraw kod lub testy i zwróć oba pliki "
+                    "ponownie (dwa bloki ```python):\n"
+                )
+                + "\n".join(f"- {e}" for e in build.errors)
             ),
         ]
     return build
@@ -313,12 +298,12 @@ def check_skill_text(text: str, name: str) -> SkillBuild:
         try:
             entry = load_skill(folder, "projekt")
         except Exception as exc:  # każdy problem nagłówka wraca do modelu
-            build.errors.append(f"Zły nagłówek SKILL.md: {exc}")
+            build.errors.append(tr("Zły nagłówek SKILL.md: {exc}").format(exc=exc))
             return build
     if len(entry.description) > 1024:
-        build.errors.append("Pole description ma ponad 1024 znaki; skróć je.")
+        build.errors.append(tr("Pole description ma ponad 1024 znaki; skróć je."))
     if len(text.splitlines()) < 6:
-        build.errors.append("Treść skilla jest za krótka: dodaj sekcje z krokami i zasadami.")
+        build.errors.append(tr("Treść skilla jest za krótka: dodaj sekcje z krokami i zasadami."))
     build.description = entry.description
     return build
 
@@ -334,10 +319,14 @@ def build_skill(
     """Prosi model o SKILL.md i poprawia go, aż nagłówek będzie poprawny."""
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-    extra = ", shell (komendy powłoki)" if shell else ""
+    extra = tr(", shell (komendy powłoki)") if shell else ""
     messages: list[Any] = [
         SystemMessage(content=SKILL_GUIDE.format(name=name, extra_tools=extra)),
-        HumanMessage(content=f"Nazwa skilla: {name}\nCo ma robić:\n{description.strip()}"),
+        HumanMessage(
+            content=tr("Nazwa skilla: {name}\nCo ma robić:\n{description}").format(
+                name=name, description=description.strip()
+            )
+        ),
     ]
     build = SkillBuild()
     for attempt in range(1, MAX_FIXES + 2):
@@ -353,7 +342,7 @@ def build_skill(
         messages += [
             AIMessage(content=content),
             HumanMessage(
-                content="Plik ma błędy. Popraw je i zwróć cały SKILL.md ponownie:\n"
+                content=tr("Plik ma błędy. Popraw je i zwróć cały SKILL.md ponownie:\n")
                 + "\n".join(f"- {e}" for e in build.errors)
             ),
         ]

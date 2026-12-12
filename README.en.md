@@ -122,6 +122,17 @@ diy keys delete MISTRAL_API_KEY               # remove from the keyring and from
 
 Cron and Task Scheduler jobs often cannot reach the keyring (e.g. a Windows task set to "run whether the user is logged on or not", Linux without a D-Bus session). Keep keys for such jobs in `~/.diy/.env` (`diy keys move NAME --to env`); the missing-key message and `diy doctor` tell you when a key is in the keyring but could not be read. `DIY_KEYRING=0` turns keyring lookup off.
 
+#### Interface language
+
+The interface (help, messages, chat, `diy doctor`, `diy new` templates) is in English or Polish. By default the toolkit follows the system language: a Polish system gives the Polish interface, any other the English one. To change it permanently, add to `~/.diy/config.toml`:
+
+```toml
+[ui]
+lang = "en"   # or "pl", "auto" (system language)
+```
+
+or set `DIY_LANG` for a single run (it takes precedence), e.g. `DIY_LANG=en diy doctor`, in PowerShell `$env:DIY_LANG="en"`. The agent answers in the language you write the task in.
+
 #### Checking the installation: `diy doctor`
 
 When something does not work, start with `diy doctor`. It checks the Python version, dependencies and extras (`[mcp]`, `[mistral]`, `[pdf]`, `[keyring]`), configuration files, the keyring, the profile's API key (showing only its start and end and where it comes from: a variable, a `.env` file or the keyring), proxy and certificates, the `~/.diy` folder and the project's own tools, and finally sends a short test request to the model. For every problem it says what to do.
@@ -136,7 +147,7 @@ diy doctor --json          # output for scripts; exit code 1 when there are erro
 
 #### Cost and token usage: `/cost` and `diy cost`
 
-Every model call (chat, `diy run`, flows, the MCP server, subagents, `diy new --opis`) stores input, output and cache tokens in `~/.diy/threads.sqlite`, separately for each profile and model. You set the prices yourself in `config.toml` (USD per 1M tokens; the toolkit has no built-in price table because prices change). The quoted name must match the profile's `model` field exactly (`/model` shows it). `cache_read` and `cache_write` are optional; without them cache tokens are charged at the `input` price:
+Every model call (chat, `diy run`, flows, the MCP server, subagents, `diy new --description`) stores input, output and cache tokens in `~/.diy/threads.sqlite`, separately for each profile and model. You set the prices yourself in `config.toml` (USD per 1M tokens; the toolkit has no built-in price table because prices change). The quoted name must match the profile's `model` field exactly (`/model` shows it). `cache_read` and `cache_write` are optional; without them cache tokens are charged at the `input` price:
 
 ```toml
 [prices."gpt-4.1"]
@@ -273,8 +284,8 @@ def exchange_rate(currency: Annotated[str, "Currency code, e.g. EUR"]) -> float:
 The **builder agent** writes a tool or a skill from a plain-language description:
 
 ```bash
-diy new tool kurs_walut --opis "Fetches the average exchange rate from the NBP API for a code such as EUR"
-diy new skill meeting-notes --opis "Turns meeting notes into a list of decisions and tasks"
+diy new tool kurs_walut --description "Fetches the average exchange rate from the NBP API for a code such as EUR"
+diy new skill meeting-notes --description "Turns meeting notes into a list of decisions and tasks"
 ```
 
 For a tool the model writes the code and tests, and the toolkit runs the tests in a separate process (90 s limit, no API keys in the environment). When something fails, the errors go back to the model, which fixes the files (up to 4 attempts). Only a tool whose tests pass is saved; before running the code it asks for approval (`--yes` skips the question, e.g. in scripts). For a skill it checks the SKILL.md header. Choose the model with `-p profile`. Review model-written code before use.
@@ -387,7 +398,7 @@ output: ${{ steps.komentarz.output }}
 ```bash
 diy new flow daily-report                         # skeleton with an example (.diy/flows/)
 diy new flow report --python                      # a flow in Python (function with @flow)
-diy new flow report --opis "Every morning summarize new files from data/ into report.md"  # written by an agent
+diy new flow report --description "Every morning summarize new files from data/ into report.md"  # written by an agent
 diy run kursy.yaml --input zapisz=tak             # run a file with parameters
 diy run kursy --input-file data.json              # a flow from .diy/flows by name, parameters from JSON
 diy flow validate kursy                           # check without running

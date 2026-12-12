@@ -31,6 +31,7 @@ from diy_agent_toolkit.core.session import (
     TurnResult,
     subagent_preview,
 )
+from diy_agent_toolkit.i18n import tr
 from diy_agent_toolkit.tui import commands
 from diy_agent_toolkit.tui.app import format_usage
 from diy_agent_toolkit.tui.widgets import InputHistory
@@ -99,14 +100,18 @@ class PlainChat:
 
     def ask(self, request: ApprovalRequest) -> Decision:
         con = self.console
-        con.print(f"\n[bold yellow]Agent prosi o zgodę:[/] {escape(request.summary())}")
+        con.print(
+            tr("\n[bold yellow]Agent prosi o zgodę:[/] {escape}").format(
+                escape=escape(request.summary())
+            )
+        )
         if request.diff:
             con.print(Syntax(request.diff, "diff", theme="ansi_dark", word_wrap=True))
         if not self.interactive:
-            con.print("[dim]Brak terminala do zapytania: odrzucam.[/]")
+            con.print(tr("[dim]Brak terminala do zapytania: odrzucam.[/]"))
             return "reject"
         while True:
-            answer = self._readline("Zgoda? [t]ak / [n]ie / [z]awsze w tej sesji: ")
+            answer = self._readline(tr("Zgoda? [t]ak / [n]ie / [z]awsze w tej sesji: "))
             if answer is None:
                 return "reject"
             decision = _ANSWERS.get(answer.strip().lower())
@@ -148,7 +153,7 @@ class PlainChat:
                 f"  {icons.get(str(t.get('status')), '○')} {t.get('content', '')}"
                 for t in event.todos
             ]
-            con.print("[bold]Zadania:[/]\n" + escape("\n".join(lines)))
+            con.print(tr("[bold]Zadania:[/]\n") + escape("\n".join(lines)))
 
     # --- pętla ---
 
@@ -158,7 +163,7 @@ class PlainChat:
         except KeyboardInterrupt:
             self.session.cancel()
             self._end_stream()
-            self.console.print("[yellow]Przerwano odpowiedź.[/]")
+            self.console.print(tr("[yellow]Przerwano odpowiedź.[/]"))
             return
         except Exception as exc:
             self._end_stream()
@@ -188,13 +193,28 @@ class PlainChat:
 
     def banner(self) -> None:
         s = self.session
-        agent = f" · agent {escape(s.agent_name)}" if s.agent_name != "default" else ""
+        agent = (
+            tr(" · agent {escape}").format(escape=escape(s.agent_name))
+            if s.agent_name != "default"
+            else ""
+        )
         self.console.print(
-            f"[bold]{COMMAND_NAME}[/]{agent} · profil {escape(s.profile.name)} · model "
-            f"{escape(s.profile.model)} · {escape(str(s.workspace))} · rozmowa {s.thread_id}"
+            tr(
+                "[bold]{COMMAND_NAME}[/]{agent} · profil {escape} · model "
+                "{escape2} · {escape3} · rozmowa {thread_id}"
+            ).format(
+                COMMAND_NAME=COMMAND_NAME,
+                agent=agent,
+                escape=escape(s.profile.name),
+                escape2=escape(s.profile.model),
+                escape3=escape(str(s.workspace)),
+                thread_id=s.thread_id,
+            )
         )
         if self.interactive:
-            self.console.print(f"[dim]/help: polecenia · {commands.KEYS_PLAIN}[/]")
+            self.console.print(
+                tr("[dim]/help: polecenia · {KEYS_PLAIN}[/]").format(KEYS_PLAIN=commands.KEYS_PLAIN)
+            )
 
     def show_history(self) -> None:
         from langchain_core.messages import AIMessage, HumanMessage
@@ -202,7 +222,11 @@ class PlainChat:
         messages = self.session.history()
         if not messages:
             return
-        self.console.print(f"[dim]Wznowiono rozmowę ({len(messages)} wiadomości). Ostatnie:[/]")
+        self.console.print(
+            tr("[dim]Wznowiono rozmowę ({messages} wiadomości). Ostatnie:[/]").format(
+                messages=len(messages)
+            )
+        )
         for message in messages[-6:]:
             if isinstance(message, HumanMessage):
                 text = strip_attachments(str(message.text))
@@ -230,7 +254,9 @@ class PlainChat:
             elif clipboard.copy(text):
                 con.print(escape(commands.copied_note(label, text, system=True)))
             else:
-                con.print("[red]Nie udało się skopiować do schowka (brak dostępu do schowka).[/]")
+                con.print(
+                    tr("[red]Nie udało się skopiować do schowka (brak dostępu do schowka).[/]")
+                )
         elif name == "/agents":
             con.print(escape(commands.agents_text(s)))
         elif name == "/tools":
@@ -249,15 +275,15 @@ class PlainChat:
             con.print(escape(text))
         elif name == "/new":
             s.new_thread()
-            con.print(f"Nowa rozmowa {s.thread_id}.")
+            con.print(tr("Nowa rozmowa {thread_id}.").format(thread_id=s.thread_id))
         elif name == "/resume":
             threads = s.store.list(s.workspace)
             if not threads:
-                con.print("W tym katalogu nie ma jeszcze zapisanych rozmów.")
+                con.print(tr("W tym katalogu nie ma jeszcze zapisanych rozmów."))
             elif not arg:
                 for i, info in enumerate(threads, 1):
                     con.print(escape(commands.thread_line(i, info, s.thread_id)))
-                con.print("Wybierz: /resume <numer lub id>")
+                con.print(tr("Wybierz: /resume <numer lub id>"))
             else:
                 try:
                     thread_id = (
@@ -270,7 +296,9 @@ class PlainChat:
                     s.switch_thread(thread_id)
                     self.show_history()
         else:
-            con.print(f"[red]Nie znam polecenia {escape(name)}. Lista: /help[/]")
+            con.print(
+                tr("[red]Nie znam polecenia {escape}. Lista: /help[/]").format(escape=escape(name))
+            )
         return True
 
     def run(self) -> int:
@@ -302,7 +330,8 @@ class PlainChat:
             self.console.print(f"[dim]{usage}[/]")
         if self.session.info() is not None:
             self.console.print(
-                f"[dim]Rozmowa zapisana. Wznowienie: {COMMAND_NAME} chat --resume "
-                f"{self.session.thread_id}[/]"
+                tr(
+                    "[dim]Rozmowa zapisana. Wznowienie: {COMMAND_NAME} chat --resume {thread_id}[/]"
+                ).format(COMMAND_NAME=COMMAND_NAME, thread_id=self.session.thread_id)
             )
         return 0

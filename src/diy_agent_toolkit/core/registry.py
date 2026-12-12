@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from diy_agent_toolkit.core import config
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -169,7 +170,7 @@ def load_module_tools(path: Path, scope: str) -> list[BaseTool]:
     name = _module_name(scope, path)
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"nie da się wczytać {path}")
+        raise ImportError(tr("nie da się wczytać {path}").format(path=path))
     module = importlib.util.module_from_spec(spec)
     # Katalog narzędzi trafia na sys.path, żeby narzędzia mogły importować wspólne moduły.
     folder = str(path.parent)
@@ -220,14 +221,14 @@ def read_frontmatter(path: Path) -> dict[str, Any]:
     text = path.read_text(encoding="utf-8-sig")
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        raise ValueError("brak nagłówka YAML (pierwsza linia musi być ---)")
+        raise ValueError(tr("brak nagłówka YAML (pierwsza linia musi być ---)"))
     try:
         end = next(i for i, line in enumerate(lines[1:], start=1) if line.strip() == "---")
     except StopIteration:
-        raise ValueError("nagłówek YAML nie jest zamknięty linią ---") from None
+        raise ValueError(tr("nagłówek YAML nie jest zamknięty linią ---")) from None
     data = yaml.safe_load("\n".join(lines[1:end])) or {}
     if not isinstance(data, dict):
-        raise ValueError("nagłówek YAML musi być słownikiem")
+        raise ValueError(tr("nagłówek YAML musi być słownikiem"))
     return data
 
 
@@ -236,11 +237,13 @@ def load_skill(directory: Path, scope: str) -> SkillEntry:
     name = str(data.get("name") or "").strip()
     description = str(data.get("description") or "").strip()
     if not name:
-        raise ValueError("brak pola name")
+        raise ValueError(tr("brak pola name"))
     if name != directory.name:
-        raise ValueError(f"pole name ({name!r}) musi być takie jak nazwa katalogu")
+        raise ValueError(
+            tr("pole name ({name!r}) musi być takie jak nazwa katalogu").format(name=name)
+        )
     if not description:
-        raise ValueError("brak pola description")
+        raise ValueError(tr("brak pola description"))
     return SkillEntry(name=name, description=description, path=directory, scope=scope)
 
 
@@ -271,10 +274,10 @@ class Registry:
         try:
             return self.tools[name]
         except KeyError:
-            known = ", ".join(sorted(self.tools)) or "(brak)"
+            known = ", ".join(sorted(self.tools)) or tr("(brak)")
             raise ConfigError(
-                f"Nie ma narzędzia {name!r}. Dostępne: {known}.",
-                hint="Lista: diy tools list. Nowe narzędzie: diy new tool <nazwa>.",
+                tr("Nie ma narzędzia {name!r}. Dostępne: {known}.").format(name=name, known=known),
+                hint=tr("Lista: diy tools list. Nowe narzędzie: diy new tool <nazwa>."),
             ) from None
 
     def agent(self, name: str) -> AgentDef:
@@ -286,8 +289,8 @@ class Registry:
             return default_agent()
         known = ", ".join(sorted({DEFAULT_AGENT, *self.agents}))
         raise ConfigError(
-            f"Nie ma agenta {name!r}. Dostępni agenci: {known}.",
-            hint="Nowy agent: diy new agent <nazwa>.",
+            tr("Nie ma agenta {name!r}. Dostępni agenci: {known}.").format(name=name, known=known),
+            hint=tr("Nowy agent: diy new agent <nazwa>."),
         )
 
     def agent_names(self) -> list[str]:
@@ -319,10 +322,10 @@ class Registry:
         for name in names:
             matched = [s for n, s in self.skills.items() if fnmatch.fnmatchcase(n, name)]
             if not matched and not any(ch in name for ch in "*?["):
-                known = ", ".join(sorted(self.skills)) or "(brak)"
+                known = ", ".join(sorted(self.skills)) or tr("(brak)")
                 raise ConfigError(
-                    f"Nie ma skilla {name!r}. Dostępne: {known}.",
-                    hint="Nowy skill: diy new skill <nazwa>.",
+                    tr("Nie ma skilla {name!r}. Dostępne: {known}.").format(name=name, known=known),
+                    hint=tr("Nowy skill: diy new skill <nazwa>."),
                 )
             out.extend(s for s in matched if s not in out)
         return out
@@ -374,11 +377,17 @@ def load_registry(
             try:
                 found = load_module_tools(path, scope)
             except (Exception, SystemExit) as exc:
-                registry.problems.append(f"Narzędzia z {path}: {_short_error(exc)}")
+                registry.problems.append(
+                    tr("Narzędzia z {path}: {short_error}").format(
+                        path=path, short_error=_short_error(exc)
+                    )
+                )
                 continue
             if not found:
                 registry.problems.append(
-                    f"W {path} nie ma żadnego narzędzia (funkcji z dekoratorem @tool)."
+                    tr("W {path} nie ma żadnego narzędzia (funkcji z dekoratorem @tool).").format(
+                        path=path
+                    )
                 )
             for tool in found:
                 registry.tools[tool.name] = ToolEntry(
@@ -392,7 +401,9 @@ def load_registry(
             try:
                 skill = load_skill(sub, scope)
             except Exception as exc:
-                registry.problems.append(f"Skill {sub}: {_short_error(exc)}")
+                registry.problems.append(
+                    tr("Skill {sub}: {short_error}").format(sub=sub, short_error=_short_error(exc))
+                )
                 continue
             registry.skills[skill.name] = skill
 

@@ -20,6 +20,7 @@ from typing import Any
 
 from diy_agent_toolkit.core.config import diy_home
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 THREADS_FILE = "threads.sqlite"
 TITLE_LENGTH = 60
@@ -93,8 +94,10 @@ class ThreadStore:
             self._conn.commit()
         except sqlite3.Error as exc:
             raise ConfigError(
-                f"Nie mogę otworzyć pliku rozmów {self.path}: {exc}",
-                hint="Sprawdź uprawnienia do katalogu albo ustaw inny katalog zmienną DIY_HOME.",
+                tr("Nie mogę otworzyć pliku rozmów {path}: {exc}").format(path=self.path, exc=exc),
+                hint=tr(
+                    "Sprawdź uprawnienia do katalogu albo ustaw inny katalog zmienną DIY_HOME."
+                ),
             ) from exc
         self._lock = threading.Lock()
         self._saver: Any | None = None
@@ -168,11 +171,12 @@ class ThreadStore:
             return matches[0]
         if not matches:
             raise ConfigError(
-                f"Nie ma rozmowy {prefix!r}.",
-                hint="Lista rozmów: diy threads (albo /resume w czacie).",
+                tr("Nie ma rozmowy {prefix!r}.").format(prefix=prefix),
+                hint=tr("Lista rozmów: diy threads (albo /resume w czacie)."),
             )
         raise ConfigError(
-            f"Identyfikator {prefix!r} pasuje do kilku rozmów.", hint="Podaj dłuższy początek."
+            tr("Identyfikator {prefix!r} pasuje do kilku rozmów.").format(prefix=prefix),
+            hint=tr("Podaj dłuższy początek."),
         )
 
     def list(self, workspace: Path | None = None, limit: int | None = 20) -> list[ThreadInfo]:

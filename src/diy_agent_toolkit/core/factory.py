@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from diy_agent_toolkit.core.security import SHELL_TOOL, SecuritySettings, SkillGuard
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -19,24 +20,29 @@ if TYPE_CHECKING:
 
     from diy_agent_toolkit.core.registry import SkillEntry
 
-DEFAULT_SYSTEM_PROMPT = """\
-Jesteś asystentem DIY Agent Toolkit pracującym w katalogu roboczym (workspace) użytkownika.
-Masz dostęp do plików w workspace przez narzędzia: ls, glob, grep i read_file (a także
-write_file i edit_file, gdy nie działasz w trybie tylko do odczytu).
-Ścieżka "/" to katalog główny workspace. Ścieżkę podaną przez użytkownika względnie
-traktuj jako ścieżkę od "/": dane/ocr.png lub ./dane/ocr.png to /dane/ocr.png.
-read_file czyta też obrazy (np. .png, .jpg, .gif, .webp) i PDF-y: widzisz ich zawartość,
-więc możesz je opisać lub odczytać z nich tekst.
-Gdy zadanie dotyczy pliku lub katalogu, od razu użyj narzędzi; nie odpowiadaj, że nie masz
-dostępu do plików. Gdy nie znasz dokładnej ścieżki, sprawdź ją przez ls lub glob.
-Nie masz dostępu do plików spoza workspace ani do plików .env.
-Własne elementy toolkitu projektu leżą w katalogu /.diy/: narzędzia w /.diy/tools/,
-skille w /.diy/skills/, agenci w /.diy/agents/, przepływy w /.diy/flows/, konfiguracja
-w /.diy/config.toml. Gdy użytkownik mówi o katalogu tools, skills, agents albo flows,
-a w workspace nie ma go w katalogu głównym, zajrzyj do /.diy/<nazwa>/. Elementy
-użytkownika z ~/.diy/ nie są dla ciebie widoczne.
-Odpowiadaj w języku, w którym napisano zadanie. Pisz zwięźle i konkretnie.
-"""
+DEFAULT_SYSTEM_PROMPT = tr(
+    "Jesteś asystentem DIY Agent Toolkit pracującym w katalogu "
+    "roboczym (workspace) użytkownika.\nMasz dostęp do plików w "
+    "workspace przez narzędzia: ls, glob, grep i read_file (a "
+    "także\nwrite_file i edit_file, gdy nie działasz w trybie tylko do "
+    'odczytu).\nŚcieżka "/" to katalog główny workspace. Ścieżkę podaną '
+    'przez użytkownika względnie\ntraktuj jako ścieżkę od "/": '
+    "dane/ocr.png lub ./dane/ocr.png to /dane/ocr.png.\nread_file czyta "
+    "też obrazy (np. .png, .jpg, .gif, .webp) i PDF-y: widzisz ich "
+    "zawartość,\nwięc możesz je opisać lub odczytać z nich tekst.\nGdy "
+    "zadanie dotyczy pliku lub katalogu, od razu użyj narzędzi; nie "
+    "odpowiadaj, że nie masz\ndostępu do plików. Gdy nie znasz "
+    "dokładnej ścieżki, sprawdź ją przez ls lub glob.\nNie masz dostępu "
+    "do plików spoza workspace ani do plików .env.\nWłasne elementy "
+    "toolkitu projektu leżą w katalogu /.diy/: narzędzia w "
+    "/.diy/tools/,\nskille w /.diy/skills/, agenci w /.diy/agents/, "
+    "przepływy w /.diy/flows/, konfiguracja\nw /.diy/config.toml. Gdy "
+    "użytkownik mówi o katalogu tools, skills, agents albo flows,\na w "
+    "workspace nie ma go w katalogu głównym, zajrzyj do "
+    "/.diy/<nazwa>/. Elementy\nużytkownika z ~/.diy/ nie są dla ciebie "
+    "widoczne.\nOdpowiadaj w języku, w którym napisano zadanie. Pisz "
+    "zwięźle i konkretnie.\n"
+)
 
 MEMORY_FILE = "AGENTS.md"
 
@@ -54,7 +60,7 @@ SECRET_PATTERNS = ("/.env", "/.env.*", "/**/.env", "/**/.env.*")
 
 # Wirtualny katalog ze skillami użytkownika i projektu (tylko do odczytu dla agenta).
 SKILLS_ROOT = "/.diy-skills/"
-_SCOPE_TAGS = {"użytkownik": ("user", "Użytkownika"), "projekt": ("project", "Projektu")}
+_SCOPE_TAGS = {"użytkownik": ("user", tr("Użytkownika")), "projekt": ("project", tr("Projektu"))}
 
 
 @dataclass(frozen=True)
@@ -146,30 +152,34 @@ def shell_tool(workspace: Path, options: AgentOptions) -> Any:
 
     def shell(command: str, timeout: int | None = None) -> str:
         if guard and not command_allowed(command, settings.allow):
-            return (
-                f"Odrzucono: komenda {command!r} nie jest na liście dozwolonych "
-                "([shell] allow), a nikt nie może jej teraz zatwierdzić. Nie ponawiaj jej; "
-                "zrób zadanie inaczej albo opisz, co trzeba uruchomić ręcznie."
-            )
+            return tr(
+                "Odrzucono: komenda {command!r} nie jest na liście dozwolonych "
+                "([shell] allow), a nikt nie może jej teraz zatwierdzić. Nie "
+                "ponawiaj jej; zrób zadanie inaczej albo opisz, co trzeba "
+                "uruchomić ręcznie."
+            ).format(command=command)
         limit = timeout if timeout and timeout > 0 else settings.timeout
         result = run_command(command, cwd=workspace, env=shell_env(), timeout=limit)
-        output = result.output.rstrip() or "(brak wyjścia)"
+        output = result.output.rstrip() or tr("(brak wyjścia)")
         if result.truncated:
-            output += "\n[wyjście skrócone]"
+            output += tr("\n[wyjście skrócone]")
         if result.timed_out:
-            output += f"\n[przerwano po {limit} s; komenda trwała za długo]"
+            output += tr("\n[przerwano po {limit} s; komenda trwała za długo]").format(limit=limit)
         elif result.exit_code:
-            output += f"\n\nKod wyjścia: {result.exit_code}"
+            output += tr("\n\nKod wyjścia: {exit_code}").format(exit_code=result.exit_code)
         return output
 
     return StructuredTool.from_function(
         shell,
         name=SHELL_TOOL,
         description=(
-            "Uruchamia jedną komendę powłoki systemu w katalogu workspace i zwraca jej wyjście "
-            "(stdout i stderr) oraz kod wyjścia, gdy jest różny od 0. Używaj do budowania, "
-            "testów, git i innych programów; do plików używaj narzędzi plikowych. "
-            "timeout: opcjonalny limit w sekundach."
+            tr(
+                "Uruchamia jedną komendę powłoki systemu w katalogu workspace i "
+                "zwraca jej wyjście (stdout i stderr) oraz kod wyjścia, gdy jest "
+                "różny od 0. Używaj do budowania, testów, git i innych programów; "
+                "do plików używaj narzędzi plikowych. timeout: opcjonalny limit w "
+                "sekundach."
+            )
         ),
     )
 
@@ -184,7 +194,7 @@ def resolve_virtual(path: str, workspace: Path, security: SecuritySettings) -> P
         raw = "/" + raw.removeprefix("./")
     parts = [p for p in raw.split("/") if p not in ("", ".")]
     if any(p == ".." or p.startswith("~") for p in parts):
-        raise ValueError(f"Ścieżka {path!r} wychodzi poza workspace.")
+        raise ValueError(tr("Ścieżka {path!r} wychodzi poza workspace.").format(path=path))
     root = workspace
     for extra in security.dirs:
         mount = [p for p in extra.mount.split("/") if p]
@@ -194,7 +204,7 @@ def resolve_virtual(path: str, workspace: Path, security: SecuritySettings) -> P
     root = root.resolve()
     target = root.joinpath(*parts).resolve()
     if target != root and not target.is_relative_to(root):
-        raise ValueError(f"Ścieżka {path!r} wychodzi poza workspace.")
+        raise ValueError(tr("Ścieżka {path!r} wychodzi poza workspace.").format(path=path))
     return target
 
 
@@ -209,28 +219,35 @@ def pdf_tool(workspace: Path, options: AgentOptions) -> Any:
         try:
             target = resolve_virtual(file_path, workspace, options.security)
         except ValueError as exc:
-            return f"Błąd: {exc}"
+            return tr("Błąd: {exc}").format(exc=exc)
         if is_secret(target.name) or (
             options.skill_guard is not None and options.skill_guard.blocks(target)
         ):
-            return f"Błąd: brak dostępu do {file_path}."
+            return tr("Błąd: brak dostępu do {file_path}.").format(file_path=file_path)
         if not target.is_file():
-            return f"Błąd: nie ma pliku {file_path}. Sprawdź ścieżkę przez ls lub glob."
+            return tr("Błąd: nie ma pliku {file_path}. Sprawdź ścieżkę przez ls lub glob.").format(
+                file_path=file_path
+            )
         try:
             result = pdflib.read_pdf(target, pages)
         except pdflib.PdfError as exc:
-            return f"Błąd: {exc.message}" + (f" {exc.hint}" if exc.hint else "")
+            return tr("Błąd: {message}").format(message=exc.message) + (
+                f" {exc.hint}" if exc.hint else ""
+            )
         return result.markdown(title=file_path)
 
     return StructuredTool.from_function(
         read_pdf,
         name=PDF_TOOL,
         description=(
-            "Czyta plik PDF z workspace i zwraca jego treść jako Markdown: tekst stron "
-            "w kolejności czytania, tabele jako tabele Markdown. file_path: ścieżka do pliku "
-            '(np. /dane/umowa.pdf). pages: opcjonalny zakres stron, np. "1-3", "2,5" albo '
-            '"10-" (od 10 do końca); bez niego wszystkie strony, ale długi wynik jest '
-            "obcinany i podaje, które strony doczytać. Nie rozpoznaje tekstu ze skanów."
+            tr(
+                "Czyta plik PDF z workspace i zwraca jego treść jako Markdown: "
+                "tekst stron w kolejności czytania, tabele jako tabele Markdown. "
+                "file_path: ścieżka do pliku (np. /dane/umowa.pdf). pages: "
+                'opcjonalny zakres stron, np. "1-3", "2,5" albo "10-" (od 10 do '
+                "końca); bez niego wszystkie strony, ale długi wynik jest obcinany "
+                "i podaje, które strony doczytać. Nie rozpoznaje tekstu ze skanów."
+            )
         ),
     )
 
@@ -239,24 +256,27 @@ def pdf_note(options: AgentOptions, available: bool) -> str:
     """Dopisek do promptu o czytaniu PDF-ów (F-18)."""
     if options.pdf_mode == "text":
         if available:
-            return (
-                "PDF-y czytaj wyłącznie narzędziem read_pdf (zwraca tekst i tabele jako "
-                "Markdown), nigdy read_file: ten model nie odczyta PDF-a przez read_file. "
-                "Długie dokumenty czytaj partiami stron (parametr pages)."
+            return tr(
+                "PDF-y czytaj wyłącznie narzędziem read_pdf (zwraca tekst i tabele "
+                "jako Markdown), nigdy read_file: ten model nie odczyta PDF-a "
+                "przez read_file. Długie dokumenty czytaj partiami stron (parametr "
+                "pages)."
             )
-        return (
-            "Ten model nie odczyta PDF-ów (ani przez read_file). Gdy zadanie wymaga PDF-a, "
-            'powiedz, że trzeba doinstalować dodatek: pip install "diy-agent-toolkit[pdf]".'
+        return tr(
+            "Ten model nie odczyta PDF-ów (ani przez read_file). Gdy zadanie "
+            "wymaga PDF-a, powiedz, że trzeba doinstalować dodatek: pip "
+            'install "diy-agent-toolkit[pdf]".'
         )
     if available:
-        return (
-            "Masz też narzędzie read_pdf, które zwraca tekst i tabele PDF-a jako Markdown; "
-            "przydaje się przy długich dokumentach i tabelach z liczbami."
+        return tr(
+            "Masz też narzędzie read_pdf, które zwraca tekst i tabele PDF-a "
+            "jako Markdown; przydaje się przy długich dokumentach i tabelach z "
+            "liczbami."
         )
     return ""
 
 
-SKILL_DENIED = "brak dostępu: to plik skilla spoza listy skills tego agenta"
+SKILL_DENIED = tr("brak dostępu: to plik skilla spoza listy skills tego agenta")
 
 
 def fs_backend(
@@ -403,7 +423,7 @@ def build_agent(
         subagents.append(
             {
                 "name": sub.name,
-                "description": sub.description or f"Agent {sub.name}",
+                "description": sub.description or tr("Agent {name}").format(name=sub.name),
                 "runnable": graph.with_config(recursion_limit=sub.max_steps),
             }
         )
@@ -417,7 +437,7 @@ def build_agent(
         approval_tools = [t for t in approval_tools if t != SHELL_TOOL]
     if approval_tools:
         if checkpointer is None and not options.nested:
-            raise ValueError("Zatwierdzanie narzędzi wymaga checkpointera.")
+            raise ValueError(tr("Zatwierdzanie narzędzi wymaga checkpointera."))
         interrupt_on = {
             name: {"allowed_decisions": ["approve", "reject"]} for name in approval_tools
         }

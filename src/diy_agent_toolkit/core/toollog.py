@@ -20,6 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from diy_agent_toolkit.i18n import tr
+
 LOG_DIR = "logs"
 MAX_TEXT = 500
 MAX_RESULT = 300
@@ -65,7 +67,7 @@ def _result_text(result: Any) -> str:
             for c in content
             if not isinstance(c, dict) or c.get("type") == "text"
         ]
-        content = "\n".join(parts) if parts else "[treść nietekstowa]"
+        content = "\n".join(parts) if parts else tr("[treść nietekstowa]")
     return str(content)
 
 
@@ -145,7 +147,7 @@ def _status(result: Any) -> str:
     if getattr(result, "status", None) == "error":
         return "error"
     text = _result_text(result)
-    if text.startswith("Odrzucono: komenda"):
+    if text.startswith(tr("Odrzucono: komenda")):
         return "rejected"
     return "ok"
 

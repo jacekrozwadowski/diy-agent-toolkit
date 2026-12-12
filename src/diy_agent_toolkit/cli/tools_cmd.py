@@ -16,19 +16,20 @@ import typer
 from diy_agent_toolkit import COMMAND_NAME
 from diy_agent_toolkit.cli._common import eprint, guarded, registry_notes, state
 from diy_agent_toolkit.core.errors import ConfigError, DiyError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.registry import Registry, ToolEntry
 
 app = typer.Typer(
-    help="Własne narzędzia, skille, agenci i serwery MCP: lista, test, zaufanie.",
+    help=tr("Własne narzędzia, skille, agenci i serwery MCP: lista, test, zaufanie."),
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 
 WorkspaceOpt = Annotated[
     Path | None,
-    typer.Option("--workspace", "-C", help="Katalog projektu (domyślnie bieżący)."),
+    typer.Option("--workspace", "-C", help=tr("Katalog projektu (domyślnie bieżący).")),
 ]
 DESCRIPTION_WIDTH = 70
 
@@ -36,7 +37,7 @@ DESCRIPTION_WIDTH = 70
 def _workspace(path: Path | None) -> Path:
     workspace = (path or Path.cwd()).resolve()
     if not workspace.is_dir():
-        raise ConfigError(f"Katalog {workspace} nie istnieje.")
+        raise ConfigError(tr("Katalog {workspace} nie istnieje.").format(workspace=workspace))
     return workspace
 
 
@@ -123,14 +124,14 @@ def _listing(registry: Registry) -> dict[str, Any]:
     }
 
 
-@app.command("list", help="Pokaż narzędzia, skille, agentów i serwery MCP z rejestru.")
+@app.command("list", help=tr("Pokaż narzędzia, skille, agentów i serwery MCP z rejestru."))
 @guarded
 def list_cmd(
     workspace: WorkspaceOpt = None,
     no_mcp: Annotated[
-        bool, typer.Option("--no-mcp", help="Nie łącz się z serwerami MCP (szybciej).")
+        bool, typer.Option("--no-mcp", help=tr("Nie łącz się z serwerami MCP (szybciej)."))
     ] = False,
-    as_json: Annotated[bool, typer.Option("--json", help="Wynik jako JSON.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON."))] = False,
 ) -> int:
     registry = _registry(_workspace(workspace), with_mcp=not no_mcp)
     data = _listing(registry)
@@ -139,20 +140,30 @@ def list_cmd(
         return 0
 
     rows = [
-        (t["name"], t["scope"], ("* " if t["risky"] else "") + _short(t["description"]))
+        (t["name"], tr(t["scope"]), ("* " if t["risky"] else "") + _short(t["description"]))
         for t in data["tools"]
     ]
-    print(f"Narzędzia ({len(rows)}):")
-    print("\n".join(_table(rows)) if rows else f"  (brak; nowe: {COMMAND_NAME} new tool <nazwa>)")
+    print(tr("Narzędzia ({rows}):").format(rows=len(rows)))
+    print(
+        "\n".join(_table(rows))
+        if rows
+        else tr("  (brak; nowe: {COMMAND_NAME} new tool <nazwa>)").format(COMMAND_NAME=COMMAND_NAME)
+    )
     if any(t["risky"] for t in data["tools"]):
-        print("  * wymaga zatwierdzenia w czacie")
+        print(tr("  * wymaga zatwierdzenia w czacie"))
 
-    rows = [(s["name"], s["scope"], _short(s["description"])) for s in data["skills"]]
-    print(f"\nSkille ({len(rows)}):")
-    print("\n".join(_table(rows)) if rows else f"  (brak; nowy: {COMMAND_NAME} new skill <nazwa>)")
+    rows = [(s["name"], tr(s["scope"]), _short(s["description"])) for s in data["skills"]]
+    print(tr("\nSkille ({rows}):").format(rows=len(rows)))
+    print(
+        "\n".join(_table(rows))
+        if rows
+        else tr("  (brak; nowy: {COMMAND_NAME} new skill <nazwa>)").format(
+            COMMAND_NAME=COMMAND_NAME
+        )
+    )
 
-    rows = [(a["name"], a["scope"], _short(a["description"])) for a in data["agents"]]
-    print(f"\nAgenci ({len(rows)}):")
+    rows = [(a["name"], tr(a["scope"]), _short(a["description"])) for a in data["agents"]]
+    print(tr("\nAgenci ({rows}):").format(rows=len(rows)))
     for line, agent in zip(_table(rows), data["agents"], strict=True):
         print(line)
         for sub in agent["tree"]:
@@ -164,13 +175,13 @@ def list_cmd(
         rows = []
         for s in data["mcp_servers"]:
             if not s["enabled"]:
-                status = "wyłączony"
+                status = tr("wyłączony")
             elif no_mcp:
-                status = "nie sprawdzano"
+                status = tr("nie sprawdzano")
             else:
-                status = f"narzędzia: {s['tools']}"
+                status = tr("narzędzia: {tools}").format(tools=s["tools"])
             rows.append((s["name"], status, s["target"]))
-        print(f"\nSerwery MCP ({len(rows)}):")
+        print(tr("\nSerwery MCP ({rows}):").format(rows=len(rows)))
         print("\n".join(_table(rows)))
 
     notes = registry_notes(registry)
@@ -194,9 +205,9 @@ def _parse_args(pairs: list[str], raw_json: str | None) -> dict[str, Any] | None
         try:
             data = json.loads(text)
         except ValueError as exc:
-            raise ConfigError(f"Zły JSON w --json: {exc}") from None
+            raise ConfigError(tr("Zły JSON w --json: {exc}").format(exc=exc)) from None
         if not isinstance(data, dict):
-            raise ConfigError('--json musi być obiektem, np. {"tekst": "Ala"}.')
+            raise ConfigError(tr('--json musi być obiektem, np. {"tekst": "Ala"}.'))
         return data
     if not pairs:
         return None
@@ -205,8 +216,8 @@ def _parse_args(pairs: list[str], raw_json: str | None) -> dict[str, Any] | None
         key, sep, value = pair.partition("=")
         if not sep or not key:
             raise ConfigError(
-                f"Zły argument {pair!r}.",
-                hint='Format: --arg nazwa=wartość, np. --arg tekst="Ala".',
+                tr("Zły argument {pair!r}.").format(pair=pair),
+                hint=tr('Format: --arg nazwa=wartość, np. --arg tekst="Ala".'),
             )
         args[key.strip()] = _parse_value(value)
     return args
@@ -217,11 +228,15 @@ def _describe_args(entry: ToolEntry) -> str:
     props = schema.get("properties", {})
     required = set(schema.get("required", []))
     if not props:
-        return "  (bez argumentów)"
+        return tr("  (bez argumentów)")
     lines = []
     for key, spec in props.items():
         kind = spec.get("type", "dowolny")
-        need = "wymagany" if key in required else f"domyślnie {spec.get('default')!r}"
+        need = (
+            "wymagany"
+            if key in required
+            else tr("domyślnie {get!r}").format(get=spec.get("default"))
+        )
         about = f" · {spec['description']}" if spec.get("description") else ""
         lines.append(f"  {key} ({kind}, {need}){about}")
     return "\n".join(lines)
@@ -260,7 +275,11 @@ def _run_test_file(path: Path) -> int:
         try:
             spec.loader.exec_module(module)
         except Exception as exc:
-            print(f"BŁĄD  nie da się wczytać {path.name}: {type(exc).__name__}: {exc}")
+            print(
+                tr("BŁĄD  nie da się wczytać {name}: {name2}: {exc}").format(
+                    name=path.name, name2=type(exc).__name__, exc=exc
+                )
+            )
             return 1
         tests = [
             (n, f)
@@ -268,24 +287,32 @@ def _run_test_file(path: Path) -> int:
             if n.startswith("test_") and inspect.isfunction(f) and f.__module__ == name
         ]
         if not tests:
-            print(f"W {path.name} nie ma funkcji test_*.")
+            print(tr("W {name} nie ma funkcji test_*.").format(name=path.name))
             return 0
         failures = 0
         for test_name, func in tests:
             if inspect.signature(func).parameters:
-                print(f"POMINIĘTO  {test_name} (ma parametry; uruchom pytestem)")
+                print(
+                    tr("POMINIĘTO  {test_name} (ma parametry; uruchom pytestem)").format(
+                        test_name=test_name
+                    )
+                )
                 continue
             try:
                 func()
             except AssertionError as exc:
                 failures += 1
                 detail = f": {exc}" if str(exc) else ""
-                print(f"BŁĄD  {test_name}{detail}")
+                print(tr("BŁĄD  {test_name}{detail}").format(test_name=test_name, detail=detail))
                 if state["debug"]:
                     traceback.print_exc()
             except Exception as exc:
                 failures += 1
-                print(f"BŁĄD  {test_name}: {type(exc).__name__}: {exc}")
+                print(
+                    tr("BŁĄD  {test_name}: {name}: {exc}").format(
+                        test_name=test_name, name=type(exc).__name__, exc=exc
+                    )
+                )
                 if state["debug"]:
                     traceback.print_exc()
             else:
@@ -299,22 +326,25 @@ def _run_test_file(path: Path) -> int:
 
 @app.command(
     "test",
-    help="Wywołaj narzędzie bez modelu z podanymi argumentami albo uruchom jego testy.",
+    help=tr("Wywołaj narzędzie bez modelu z podanymi argumentami albo uruchom jego testy."),
     epilog=(
-        'Przykłady: diy tools test policz --arg tekst="Ala ma kota" · '
-        'diy tools test policz --json \'{"tekst": "Ala"}\' · diy tools test policz (testy)'
+        tr(
+            'Przykłady: diy tools test policz --arg tekst="Ala ma kota" · diy '
+            'tools test policz --json \'{"tekst": "Ala"}\' · diy tools test '
+            "policz (testy)"
+        )
     ),
 )
 @guarded
 def test_cmd(
-    name: Annotated[str, typer.Argument(help="Nazwa narzędzia (diy tools list).")],
+    name: Annotated[str, typer.Argument(help=tr("Nazwa narzędzia (diy tools list)."))],
     arg: Annotated[
         list[str] | None,
-        typer.Option("--arg", "-a", help="Argument nazwa=wartość (można powtarzać)."),
+        typer.Option("--arg", "-a", help=tr("Argument nazwa=wartość (można powtarzać).")),
     ] = None,
     raw_json: Annotated[
         str | None,
-        typer.Option("--json", help='Argumenty jako obiekt JSON ("-" czyta ze stdin).'),
+        typer.Option("--json", help=tr('Argumenty jako obiekt JSON ("-" czyta ze stdin).')),
     ] = None,
     workspace: WorkspaceOpt = None,
 ) -> int:
@@ -331,16 +361,18 @@ def test_cmd(
             schema = entry.args_schema()
             if schema.get("required"):
                 raise ConfigError(
-                    f"Narzędzie {name!r} nie ma testów, a wymaga argumentów:\n"
+                    tr("Narzędzie {name!r} nie ma testów, a wymaga argumentów:\n").format(name=name)
                     + _describe_args(entry),
-                    hint=f'Podaj je: {COMMAND_NAME} tools test {name} --arg nazwa="wartość".',
+                    hint=tr(
+                        'Podaj je: {COMMAND_NAME} tools test {name} --arg nazwa="wartość".'
+                    ).format(COMMAND_NAME=COMMAND_NAME, name=name),
                 )
             args = {}
         else:
-            print(f"Testy z {test_file}:")
+            print(tr("Testy z {test_file}:").format(test_file=test_file))
             failures = _run_test_file(test_file)
             if failures:
-                eprint(f"Nieudane testy: {failures}.")
+                eprint(tr("Nieudane testy: {failures}.").format(failures=failures))
                 return 1
             return 0
 
@@ -367,48 +399,66 @@ def test_cmd(
                 f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg', '')}"
                 for e in errors()
             )
-            eprint(f"Błąd: złe argumenty narzędzia {name!r}: {problems}")
-            eprint(f"Argumenty narzędzia:\n{_describe_args(entry)}")
+            eprint(
+                tr("Błąd: złe argumenty narzędzia {name!r}: {problems}").format(
+                    name=name, problems=problems
+                )
+            )
+            eprint(
+                tr("Argumenty narzędzia:\n{describe_args}").format(
+                    describe_args=_describe_args(entry)
+                )
+            )
         else:
-            eprint(f"Błąd: narzędzie {name!r} zgłosiło {type(exc).__name__}: {exc}")
+            eprint(
+                tr("Błąd: narzędzie {name!r} zgłosiło {name2}: {exc}").format(
+                    name=name, name2=type(exc).__name__, exc=exc
+                )
+            )
         return 1
     _show_result(result)
     return 0
 
 
-@app.command("trust", help="Zaufaj katalogowi: wczytuj jego narzędzia i serwery MCP (.diy/).")
+@app.command("trust", help=tr("Zaufaj katalogowi: wczytuj jego narzędzia i serwery MCP (.diy/)."))
 @guarded
 def trust_cmd(workspace: WorkspaceOpt = None) -> int:
     from diy_agent_toolkit.core.registry import trust
 
     root = _workspace(workspace)
     if trust(root):
-        print(f"Zaufano katalogowi {root}. Jego narzędzia z .diy/tools/ będą wczytywane.")
+        print(
+            tr("Zaufano katalogowi {root}. Jego narzędzia z .diy/tools/ będą wczytywane.").format(
+                root=root
+            )
+        )
     else:
-        print(f"Katalog {root} jest już zaufany.")
+        print(tr("Katalog {root} jest już zaufany.").format(root=root))
     return 0
 
 
-_STATUS_LABEL = {"ok": "ok", "error": "BŁĄD", "rejected": "odrzucone"}
+_STATUS_LABEL = {"ok": "ok", "error": tr("BŁĄD"), "rejected": "odrzucone"}
 
 
 @app.command(
     "log",
-    help="Pokaż dziennik wywołań narzędzi (~/.diy/logs/tools-RRRR-MM.jsonl).",
-    epilog="Przykłady: diy tools log · diy tools log -n 50 --tool execute · diy tools log --json",
+    help=tr("Pokaż dziennik wywołań narzędzi (~/.diy/logs/tools-RRRR-MM.jsonl)."),
+    epilog=tr(
+        "Przykłady: diy tools log · diy tools log -n 50 --tool execute · diy tools log --json"
+    ),
 )
 @guarded
 def log_cmd(
-    limit: Annotated[int, typer.Option("--limit", "-n", help="Ile ostatnich wpisów.")] = 20,
+    limit: Annotated[int, typer.Option("--limit", "-n", help=tr("Ile ostatnich wpisów."))] = 20,
     tool: Annotated[
-        str | None, typer.Option("--tool", "-t", help="Tylko to narzędzie (np. execute).")
+        str | None, typer.Option("--tool", "-t", help=tr("Tylko to narzędzie (np. execute)."))
     ] = None,
     status: Annotated[
         str | None,
-        typer.Option("--status", "-s", help="Tylko wpisy o statusie: ok, error, rejected."),
+        typer.Option("--status", "-s", help=tr("Tylko wpisy o statusie: ok, error, rejected.")),
     ] = None,
     as_json: Annotated[
-        bool, typer.Option("--json", help="Wpisy jako JSON (jeden na linię).")
+        bool, typer.Option("--json", help=tr("Wpisy jako JSON (jeden na linię)."))
     ] = False,
 ) -> int:
     from diy_agent_toolkit.core.toollog import log_dir, read_entries
@@ -424,7 +474,7 @@ def log_cmd(
             print(json.dumps(entry, ensure_ascii=False))
         return 0
     if not entries:
-        print(f"Dziennik jest pusty ({log_dir()}).")
+        print(tr("Dziennik jest pusty ({log_dir}).").format(log_dir=log_dir()))
         return 0
     for e in entries:
         ts = str(e.get("ts", ""))[:19].replace("T", " ")
@@ -434,5 +484,7 @@ def log_cmd(
             args = args[:99] + "…"
         ms = f" {e['ms']} ms" if "ms" in e else ""
         print(f"{ts}  {e.get('source', '?'):5} {label:9} {e.get('tool', '?')} {args}{ms}")
-    print(f"({len(entries)} wpisów; pliki w {log_dir()})")
+    print(
+        tr("({entries} wpisów; pliki w {log_dir})").format(entries=len(entries), log_dir=log_dir())
+    )
     return 0

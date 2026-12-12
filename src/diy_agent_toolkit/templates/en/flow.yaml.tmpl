@@ -1,0 +1,57 @@
+# Flow: $name
+# Run:      diy run $path --input topic="cat"
+# Check:    diy flow validate $path
+# History:  diy flow runs
+#
+# Expressions $${{ ... }} insert parameters (inputs.x) and step results (steps.<id>.output).
+name: $name
+description: Example flow, describe here what it does
+
+# Input parameters: type (string, integer, number, boolean, array, object),
+# description and default value. A parameter without default is required.
+inputs:
+  topic:
+    type: string
+    description: What the note should be about
+  sentences:
+    type: integer
+    default: 3
+
+# Approvals for unattended work: tools the steps may use without asking.
+# Without approval, a step that wants e.g. to write a file stops the run (exit code 4).
+approve: [write_file, edit_file]
+
+steps:
+  - id: note
+    agent: default            # an agent from .diy/agents/ or the built-in default
+    read_only: true           # this step only writes text, it does not change files
+    prompt: >-
+      Write $${{ inputs.sentences }} sentences about: $${{ inputs.topic }}.
+      Answer with the text only.
+    retry: 1                  # on error (e.g. network) try once more
+
+  - id: save
+    agent: default
+    prompt: >-
+      Save the text below to the file notes/$${{ inputs.topic }}.md and answer with the path only.
+      $${{ steps.note.output }}
+    when: $${{ len(steps.note.output) > 0 }}
+
+# Other kinds of steps (uncomment and adjust):
+#
+#  - id: rate
+#    tool: exchange_rate       # a tool from .diy/tools/ or an MCP server, without a model
+#    with: {currency: EUR}
+#
+#  - id: count
+#    python: scripts/count.py:count   # a Python function (path relative to this file)
+#    with: {text: "$${{ steps.note.output }}"}
+#    on_error: continue        # or a step (or a list of steps) run on error
+#
+#  - id: each
+#    tool: exchange_rate
+#    for_each: [EUR, USD]      # loop; the current element is item, the number is index
+#    with: {currency: "$${{ item }}"}
+
+# The flow result (stdout). Without this field: the result of the last step.
+output: $${{ steps.save.output }}

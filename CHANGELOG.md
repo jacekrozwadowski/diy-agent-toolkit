@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Interfejs po angielsku / English interface
+- Interfejs po polsku albo po angielsku (F-36): pomoc i komunikaty wszystkich poleceń, czat (TUI i `--plain`), `diy doctor`, błędy i podpowiedzi, przepływy, serwer MCP, prompty agenta i agenta-konstruktora oraz szablony `diy new` (`templates/en/`). Język wybierany kolejno: zmienna `DIY_LANG` (`pl`, `en`, `auto`), sekcja `[ui] lang` w `~/.diy/config.toml`, język systemu (polski system daje polski interfejs, każdy inny angielski). Teksty w kodzie zostają po polsku w `tr()`, tłumaczenia w `locales/en.py`; test sprawdza, że każdy tekst ma tłumaczenie z tymi samymi wstawkami. Bez nowych zależności.
+- English or Polish user interface (F-36), chosen by `DIY_LANG`, `[ui] lang` in `~/.diy/config.toml` or the system language.
+
 ### Klucze w magazynie haseł
 - Dodatek `[keyring]` (F-35): klucze API oraz login i hasło do proxy w systemowym magazynie haseł (Menedżer poświadczeń Windows, Pęk kluczy macOS, Secret Service w Linuksie). Kolejność odczytu: zmienna środowiskowa, `.env`, magazyn haseł; dotychczasowe pliki `.env` działają bez zmian. `diy init` pyta, gdzie zapisać klucz (`--store keyring|env`; z `--yes` domyślnie `.env`). Nowe polecenie `diy keys` (lista ze źródłem i użyciem, bez wartości; `set`, `move --to keyring|env`, `delete`). `diy doctor` pokazuje stan magazynu oraz źródło klucza i hasła do proxy. Gdy magazyn jest niedostępny (np. cron), komunikat o brakującym kluczu podpowiada przeniesienie go do `.env`; `DIY_KEYRING=0` wyłącza odczyt z magazynu.
 

@@ -22,11 +22,15 @@ from diy_agent_toolkit.cli._common import eprint, guarded
 from diy_agent_toolkit.cli.init_cmd import Store
 from diy_agent_toolkit.core import config, keystore
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 app = typer.Typer(
     help=(
-        "Klucze API i hasło do proxy: lista ze źródłem, zapis i przenoszenie między "
-        "~/.diy/.env a systemowym magazynem haseł (dodatek \\[keyring])."
+        tr(
+            "Klucze API i hasło do proxy: lista ze źródłem, zapis i "
+            "przenoszenie między ~/.diy/.env a systemowym magazynem haseł "
+            "(dodatek \\[keyring])."
+        )
     ),
     invoke_without_command=True,
     no_args_is_help=False,
@@ -35,9 +39,9 @@ app = typer.Typer(
 
 WorkspaceOpt = Annotated[
     Path | None,
-    typer.Option("--workspace", "-C", help="Katalog projektu (jego .env i config.toml)."),
+    typer.Option("--workspace", "-C", help=tr("Katalog projektu (jego .env i config.toml).")),
 ]
-JsonOpt = Annotated[bool, typer.Option("--json", help="Wynik jako JSON.")]
+JsonOpt = Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON."))]
 
 
 @dataclass
@@ -79,13 +83,13 @@ def _rows(workspace: Path | None) -> list[KeyRow]:
             env = profile.key_env()
             custom = builtin.get(name) != profile or name == settings.default_profile
             if env and (custom or os.environ.get(env)):
-                users.setdefault(env, []).append(f"profil {name}")
+                users.setdefault(env, []).append(tr("profil {name}").format(name=name))
         net = settings.network
         if net.proxy:
             users.setdefault(net.proxy_user_env, []).append("proxy (login)")
-            users.setdefault(net.proxy_password_env, []).append("proxy (hasło)")
+            users.setdefault(net.proxy_password_env, []).append(tr("proxy (hasło)"))
     if os.environ.get(tls.TOKEN_ENV):
-        users.setdefault(tls.TOKEN_ENV, []).append("serwer diy mcp")
+        users.setdefault(tls.TOKEN_ENV, []).append(tr("serwer diy mcp"))
     in_files: dict[str, Path] = {}
     for path in files:
         for name in dotenv_values(path):
@@ -95,17 +99,17 @@ def _rows(workspace: Path | None) -> list[KeyRow]:
     rows = []
     for name in names:
         if name in before and os.environ.get(name):
-            source = "zmienna środowiskowa"
+            source = tr("zmienna środowiskowa")
         elif name in in_files:
             source = str(in_files[name])
         elif keystore.was_loaded(name):
-            source = "magazyn haseł"
+            source = tr("magazyn haseł")
         elif name in stored:
-            source = "magazyn haseł (nie odczytano)"
+            source = tr("magazyn haseł (nie odczytano)")
         else:
-            source = "brak"
+            source = tr("brak")
         if name in stored and not source.startswith("magazyn"):
-            source += " · też w magazynie (niżej w kolejności)"
+            source += tr(" · też w magazynie (niżej w kolejności)")
         rows.append(
             KeyRow(name, source, ", ".join(users.get(name, [])), _mask(os.environ.get(name)))
         )
@@ -118,7 +122,10 @@ def main(ctx: typer.Context, workspace: WorkspaceOpt = None, as_json: JsonOpt = 
         list_keys(workspace=workspace, as_json=as_json)
 
 
-@app.command("list")
+@app.command(
+    "list",
+    help=tr("Znane klucze: źródło (kolejność: środowisko, .env, magazyn haseł) i kto ich używa."),
+)
 @guarded
 def list_keys(workspace: WorkspaceOpt = None, as_json: JsonOpt = False) -> int:
     """Znane klucze: źródło (kolejność: środowisko, .env, magazyn haseł) i kto ich używa."""
@@ -138,11 +145,14 @@ def list_keys(workspace: WorkspaceOpt = None, as_json: JsonOpt = False) -> int:
         }
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
-    print(f"Magazyn haseł: {state.detail}" + (" (odczyt wyłączony)" if keystore.disabled() else ""))
+    print(
+        tr("Magazyn haseł: {detail}").format(detail=state.detail)
+        + (tr(" (odczyt wyłączony)") if keystore.disabled() else "")
+    )
     if problem:
-        print(f"Uwaga: {problem}")
+        print(tr("Uwaga: {problem}").format(problem=problem))
     if not rows:
-        print("Brak kluczy. Dodaj: diy init albo diy keys set NAZWA.")
+        print(tr("Brak kluczy. Dodaj: diy init albo diy keys set NAZWA."))
         return 0
     width = max(len(r.name) for r in rows)
     for r in rows:
@@ -150,7 +160,11 @@ def list_keys(workspace: WorkspaceOpt = None, as_json: JsonOpt = False) -> int:
         value = f" = {r.value}" if r.value else ""
         print(f"  {r.name:<{width}}{value}  ({r.source}){extra}")
     if not state.installed:
-        print(f"Klucze w magazynie haseł systemu: {keystore.INSTALL_HINT}")
+        print(
+            tr("Klucze w magazynie haseł systemu: {INSTALL_HINT}").format(
+                INSTALL_HINT=keystore.INSTALL_HINT
+            )
+        )
     return 0
 
 
@@ -161,8 +175,8 @@ def _store(opt: Store | None) -> str:
         state = keystore.status()
         if not state.available:
             raise ConfigError(
-                f"Magazyn haseł niedostępny: {state.detail}.",
-                hint=keystore.INSTALL_HINT if not state.installed else "Użyj --store env.",
+                tr("Magazyn haseł niedostępny: {detail}.").format(detail=state.detail),
+                hint=keystore.INSTALL_HINT if not state.installed else tr("Użyj --store env."),
             )
     return opt.value
 
@@ -171,26 +185,31 @@ def _check_name(name: str) -> str:
     clean = name.strip()
     if not clean or not all(c.isalnum() or c == "_" for c in clean) or clean[0].isdigit():
         raise ConfigError(
-            f"Zła nazwa klucza {name!r}.",
-            hint="Nazwa zmiennej: litery, cyfry i _, np. OPENAI_API_KEY.",
+            tr("Zła nazwa klucza {name!r}.").format(name=name),
+            hint=tr("Nazwa zmiennej: litery, cyfry i _, np. OPENAI_API_KEY."),
         )
     return clean
 
 
-@app.command("set")
+@app.command(
+    "set",
+    help=tr("Zapisz klucz (wartość wpisujesz bez echa, więc nie trafia do historii powłoki)."),
+)
 @guarded
 def set_key(
-    name: Annotated[str, typer.Argument(help="Nazwa zmiennej, np. OPENAI_API_KEY.")],
+    name: Annotated[str, typer.Argument(help=tr("Nazwa zmiennej, np. OPENAI_API_KEY."))],
     store: Annotated[
         Store | None,
         typer.Option(
             "--store",
-            help="keyring (magazyn haseł) albo env (~/.diy/.env). Domyślnie magazyn, gdy działa.",
+            help=tr(
+                "keyring (magazyn haseł) albo env (~/.diy/.env). Domyślnie magazyn, gdy działa."
+            ),
             show_default=False,
         ),
     ] = None,
     stdin: Annotated[
-        bool, typer.Option("--stdin", help="Wczytaj wartość ze standardowego wejścia.")
+        bool, typer.Option("--stdin", help=tr("Wczytaj wartość ze standardowego wejścia."))
     ] = False,
 ) -> int:
     """Zapisz klucz (wartość wpisujesz bez echa, więc nie trafia do historii powłoki)."""
@@ -199,20 +218,21 @@ def set_key(
     if stdin or not sys.stdin.isatty():
         value = sys.stdin.readline().strip()
     else:
-        value = getpass.getpass(f"Wartość {key}: ").strip()
+        value = getpass.getpass(tr("Wartość {key}: ").format(key=key)).strip()
     if not value:
-        raise ConfigError("Pusta wartość, nic nie zapisano.")
+        raise ConfigError(tr("Pusta wartość, nic nie zapisano."))
     where = keystore.store_secret(key, value, where_to)
-    print(f"{key} zapisany w {where}")
+    print(tr("{key} zapisany w {where}").format(key=key, where=where))
     return 0
 
 
-@app.command("move")
+@app.command("move", help=tr("Przenieś klucz z ~/.diy/.env do magazynu haseł albo odwrotnie."))
 @guarded
 def move_key(
-    name: Annotated[str, typer.Argument(help="Nazwa zmiennej, np. ANTHROPIC_API_KEY.")],
+    name: Annotated[str, typer.Argument(help=tr("Nazwa zmiennej, np. ANTHROPIC_API_KEY."))],
     to: Annotated[
-        Store, typer.Option("--to", help="Dokąd: keyring (magazyn haseł) albo env (~/.diy/.env).")
+        Store,
+        typer.Option("--to", help=tr("Dokąd: keyring (magazyn haseł) albo env (~/.diy/.env).")),
     ],
 ) -> int:
     """Przenieś klucz z ~/.diy/.env do magazynu haseł albo odwrotnie."""
@@ -225,41 +245,52 @@ def move_key(
         value = dotenv_values(env_path).get(key) if env_path.is_file() else None
         if not value:
             if key in keystore.names():
-                print(f"{key} już jest w magazynie haseł.")
+                print(tr("{key} już jest w magazynie haseł.").format(key=key))
                 return 0
-            raise ConfigError(f"Nie ma {key} w {env_path}.", hint=f"Zapisz go: diy keys set {key}")
+            raise ConfigError(
+                tr("Nie ma {key} w {env_path}.").format(key=key, env_path=env_path),
+                hint=tr("Zapisz go: diy keys set {key}").format(key=key),
+            )
     else:
         value = keystore.get(key) if key in keystore.names() else None
         if not value:
             raise ConfigError(
-                f"Nie ma {key} w magazynie haseł.",
-                hint=f"Zapisz go: diy keys set {key} --store env",
+                tr("Nie ma {key} w magazynie haseł.").format(key=key),
+                hint=tr("Zapisz go: diy keys set {key} --store env").format(key=key),
             )
     where = keystore.store_secret(key, value, target)
-    print(f"{key} przeniesiony do: {where}")
+    print(tr("{key} przeniesiony do: {where}").format(key=key, where=where))
     return 0
 
 
-@app.command("delete")
+@app.command(
+    "delete", help=tr("Usuń klucz z magazynu haseł i z ~/.diy/.env (zmienne środowiskowe zostają).")
+)
 @guarded
 def delete_key(
-    name: Annotated[str, typer.Argument(help="Nazwa zmiennej.")],
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Nie pytaj o potwierdzenie.")] = False,
+    name: Annotated[str, typer.Argument(help=tr("Nazwa zmiennej."))],
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help=tr("Nie pytaj o potwierdzenie."))
+    ] = False,
 ) -> int:
     """Usuń klucz z magazynu haseł i z ~/.diy/.env (zmienne środowiskowe zostają)."""
     key = _check_name(name)
     if not yes and sys.stdin.isatty():
-        answer = input(f"Usunąć {key} z magazynu haseł i z ~/.diy/.env? [t/N]: ").strip().lower()
+        answer = (
+            input(tr("Usunąć {key} z magazynu haseł i z ~/.diy/.env? [t/N]: ").format(key=key))
+            .strip()
+            .lower()
+        )
         if answer not in ("t", "tak", "y", "yes"):
-            print("Nic nie usunięto.")
+            print(tr("Nic nie usunięto."))
             return 0
     removed = []
     if keystore.delete(key):
-        removed.append("magazyn haseł")
+        removed.append(tr("magazyn haseł"))
     if config.remove_env_value(key):
         removed.append(str(config.diy_home() / config.ENV_FILE))
     if not removed:
-        eprint(f"Nie znaleziono {key} ani w magazynie haseł, ani w ~/.diy/.env.")
+        eprint(tr("Nie znaleziono {key} ani w magazynie haseł, ani w ~/.diy/.env.").format(key=key))
         return 1
-    print(f"Usunięto {key}: {', '.join(removed)}")
+    print(tr("Usunięto {key}: {x}").format(key=key, x=", ".join(removed)))
     return 0

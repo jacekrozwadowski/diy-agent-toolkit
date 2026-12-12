@@ -26,6 +26,7 @@ from diy_agent_toolkit.core.errors import ConfigError
 from diy_agent_toolkit.core.network import NetworkSettings, network_from_dict
 from diy_agent_toolkit.core.security import SecuritySettings, security_from_config
 from diy_agent_toolkit.core.usage import Price, prices_from_dict
+from diy_agent_toolkit.i18n import tr
 
 CONFIG_FILE = "config.toml"
 ENV_FILE = ".env"
@@ -144,12 +145,14 @@ class AgentLimits:
 
 def _agent_limits(raw: Any, path: Path, base: AgentLimits) -> AgentLimits:
     if not isinstance(raw, dict):
-        raise ConfigError(f"W pliku {path} sekcja [agents] ma zły format.")
+        raise ConfigError(tr("W pliku {path} sekcja [agents] ma zły format.").format(path=path))
     unknown = set(raw) - {"max_depth", "max_steps"}
     if unknown:
         raise ConfigError(
-            f"W pliku {path}, sekcja [agents]: nieznane klucze {', '.join(sorted(unknown))}.",
-            hint="Dozwolone: max_depth, max_steps.",
+            tr("W pliku {path}, sekcja [agents]: nieznane klucze {x}.").format(
+                path=path, x=", ".join(sorted(unknown))
+            ),
+            hint=tr("Dozwolone: max_depth, max_steps."),
         )
     values: dict[str, int] = {}
     for key, low in (("max_depth", 0), ("max_steps", 10)):
@@ -157,7 +160,9 @@ def _agent_limits(raw: Any, path: Path, base: AgentLimits) -> AgentLimits:
             value = raw[key]
             if not isinstance(value, int) or isinstance(value, bool) or value < low:
                 raise ConfigError(
-                    f"W pliku {path}, sekcja [agents]: {key} musi być liczbą całkowitą >= {low}."
+                    tr(
+                        "W pliku {path}, sekcja [agents]: {key} musi być liczbą całkowitą >= {low}."
+                    ).format(path=path, key=key, low=low)
                 )
             values[key] = value
     return replace(base, **values)
@@ -192,10 +197,12 @@ class Settings:
         try:
             return self.profiles[wanted]
         except KeyError:
-            known = ", ".join(sorted(self.profiles)) or "(brak)"
+            known = ", ".join(sorted(self.profiles)) or tr("(brak)")
             raise ConfigError(
-                f"Nie ma profilu {wanted!r}. Dostępne profile: {known}.",
-                hint="Dodaj profil w ~/.diy/config.toml albo uruchom `diy init`.",
+                tr("Nie ma profilu {wanted!r}. Dostępne profile: {known}.").format(
+                    wanted=wanted, known=known
+                ),
+                hint=tr("Dodaj profil w ~/.diy/config.toml albo uruchom `diy init`."),
             ) from None
 
 
@@ -208,8 +215,8 @@ def _read_toml(path: Path) -> dict[str, Any]:
             return tomllib.load(fh)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(
-            f"Błąd składni w pliku {path}: {exc}",
-            hint="Popraw plik albo usuń go i uruchom `diy init`.",
+            tr("Błąd składni w pliku {path}: {exc}").format(path=path, exc=exc),
+            hint=tr("Popraw plik albo usuń go i uruchom `diy init`."),
         ) from None
 
 
@@ -217,8 +224,10 @@ def _profile_from_dict(name: str, data: Mapping[str, Any], base: Profile | None)
     unknown = set(data) - _PROFILE_KEYS
     if unknown:
         raise ConfigError(
-            f"Nieznane pola w profilu {name!r}: {', '.join(sorted(unknown))}.",
-            hint=f"Dozwolone pola: {', '.join(sorted(_PROFILE_KEYS))}.",
+            tr("Nieznane pola w profilu {name!r}: {x}.").format(
+                name=name, x=", ".join(sorted(unknown))
+            ),
+            hint=tr("Dozwolone pola: {x}.").format(x=", ".join(sorted(_PROFILE_KEYS))),
         )
     profile = replace(base, **data) if base else Profile(name=name, **data)
     validate_profile(profile)
@@ -228,20 +237,28 @@ def _profile_from_dict(name: str, data: Mapping[str, Any], base: Profile | None)
 def validate_profile(profile: Profile) -> None:
     if profile.provider not in PROVIDERS:
         raise ConfigError(
-            f"Profil {profile.name!r}: nieznany dostawca {profile.provider!r}.",
-            hint=f"W tej wersji obsługiwani są: {', '.join(PROVIDERS)}.",
+            tr("Profil {name!r}: nieznany dostawca {provider!r}.").format(
+                name=profile.name, provider=profile.provider
+            ),
+            hint=tr("W tej wersji obsługiwani są: {x}.").format(x=", ".join(PROVIDERS)),
         )
     if profile.provider == "openai-compatible" and not profile.base_url:
         raise ConfigError(
-            f"Profil {profile.name!r}: dostawca 'openai-compatible' wymaga pola base_url.",
-            hint='Np. base_url = "http://localhost:11434/v1" dla Ollamy.',
+            tr("Profil {name!r}: dostawca 'openai-compatible' wymaga pola base_url.").format(
+                name=profile.name
+            ),
+            hint=tr('Np. base_url = "http://localhost:11434/v1" dla Ollamy.'),
         )
     if not profile.model:
-        raise ConfigError(f"Profil {profile.name!r}: brak nazwy modelu (pole model).")
+        raise ConfigError(
+            tr("Profil {name!r}: brak nazwy modelu (pole model).").format(name=profile.name)
+        )
     if profile.pdf not in PDF_MODES:
         raise ConfigError(
-            f"Profil {profile.name!r}: nieznana wartość pdf = {profile.pdf!r}.",
-            hint=f"Dozwolone: {', '.join(PDF_MODES)}.",
+            tr("Profil {name!r}: nieznana wartość pdf = {pdf!r}.").format(
+                name=profile.name, pdf=profile.pdf
+            ),
+            hint=tr("Dozwolone: {x}.").format(x=", ".join(PDF_MODES)),
         )
 
 
@@ -294,7 +311,9 @@ def load_settings(workspace: Path | None = None) -> Settings:
         mcp[scope] = _mcp_section(data, path)
         raw_server = data.get("mcp_server", {})
         if not isinstance(raw_server, dict):
-            raise ConfigError(f"W pliku {path} sekcja [mcp_server] ma zły format.")
+            raise ConfigError(
+                tr("W pliku {path} sekcja [mcp_server] ma zły format.").format(path=path)
+            )
         mcp_server[scope] = raw_server
         if "prices" in data:
             prices = prices_from_dict(data["prices"], path, prices)
@@ -304,15 +323,23 @@ def load_settings(workspace: Path | None = None) -> Settings:
             default_profile = str(data["default_profile"])
         raw_network = data.get("network", {})
         if not isinstance(raw_network, dict):
-            raise ConfigError(f"W pliku {path} sekcja [network] ma zły format.")
+            raise ConfigError(
+                tr("W pliku {path} sekcja [network] ma zły format.").format(path=path)
+            )
         if raw_network:
             network = network_from_dict(raw_network, network)
         raw_profiles = data.get("profiles", {})
         if not isinstance(raw_profiles, dict):
-            raise ConfigError(f"W pliku {path} sekcja [profiles] ma zły format.")
+            raise ConfigError(
+                tr("W pliku {path} sekcja [profiles] ma zły format.").format(path=path)
+            )
         for name, pdata in raw_profiles.items():
             if not isinstance(pdata, dict):
-                raise ConfigError(f"W pliku {path} profil {name!r} musi być tabelą TOML.")
+                raise ConfigError(
+                    tr("W pliku {path} profil {name!r} musi być tabelą TOML.").format(
+                        path=path, name=name
+                    )
+                )
             profiles[name] = _profile_from_dict(name, pdata, profiles.get(name))
 
     security = security_from_config(
@@ -339,13 +366,19 @@ def load_settings(workspace: Path | None = None) -> Settings:
 def _mcp_section(data: Mapping[str, Any], path: Path) -> dict[str, Mapping[str, Any]]:
     raw = data.get("mcp_servers", {})
     if not isinstance(raw, dict):
-        raise ConfigError(f"W pliku {path} sekcja [mcp_servers] ma zły format.")
+        raise ConfigError(
+            tr("W pliku {path} sekcja [mcp_servers] ma zły format.").format(path=path)
+        )
     out: dict[str, Mapping[str, Any]] = {}
     for name, server in raw.items():
         if not isinstance(server, dict):
             raise ConfigError(
-                f"W pliku {path} serwer MCP {name!r} musi być tabelą TOML.",
-                hint=f'Np. [mcp_servers.{name}] z polem command = "..." albo url = "...".',
+                tr("W pliku {path} serwer MCP {name!r} musi być tabelą TOML.").format(
+                    path=path, name=name
+                ),
+                hint=tr(
+                    'Np. [mcp_servers.{name}] z polem command = "..." albo url = "...".'
+                ).format(name=name),
             )
         out[str(name)] = server
     return out

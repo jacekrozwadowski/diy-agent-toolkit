@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from diy_agent_toolkit.i18n import tr
+
 MAX_FILE_BYTES = 100_000
 MAX_TOTAL_BYTES = 300_000
 MAX_DIR_ENTRIES = 200
@@ -66,7 +68,7 @@ MEDIA_KINDS = {
 }
 
 
-ATTACHMENTS_MARKER = (
+ATTACHMENTS_MARKER = tr(
     "\n\n---\nPliki wskazane przez użytkownika (@ścieżka), stan z chwili wysłania:\n\n"
 )
 
@@ -118,15 +120,19 @@ class Expanded:
         lines = []
         for item in self.attachments:
             if item.is_dir:
-                kind = "katalog"
+                kind = tr("katalog")
             elif item.media:
                 size = human_size(item.size)
-                kind = f"{item.media}, {size}; agent odczyta go przez {item.reader}"
+                kind = tr("{media}, {size}; agent odczyta go przez {reader}").format(
+                    media=tr(item.media), size=size, reader=item.reader
+                )
             else:
                 kind = human_size(item.size)
-            lines.append(f"Dołączono {item.path} ({kind})")
+            lines.append(tr("Dołączono {path} ({kind})").format(path=item.path, kind=kind))
         for skipped in self.skipped:
-            lines.append(f"Pominięto @{skipped.path}: {skipped.reason}")
+            lines.append(
+                tr("Pominięto @{path}: {reason}").format(path=skipped.path, reason=skipped.reason)
+            )
         return lines
 
 
@@ -176,7 +182,11 @@ def _dir_listing(workspace: Path, directory: Path) -> str:
             continue
         entries.append(_display(workspace, child) + ("/" if child.is_dir() else ""))
         if len(entries) >= MAX_DIR_ENTRIES:
-            entries.append(f"… (więcej niż {MAX_DIR_ENTRIES} pozycji)")
+            entries.append(
+                tr("… (więcej niż {MAX_DIR_ENTRIES} pozycji)").format(
+                    MAX_DIR_ENTRIES=MAX_DIR_ENTRIES
+                )
+            )
             break
     return "\n".join(entries)
 
@@ -206,15 +216,15 @@ def expand(text: str, workspace: Path, pdf_tool: str | None = "read_file") -> Ex
     for raw in find_mentions(text):
         path = _resolve(workspace, raw)
         if path is None:
-            result.skipped.append(Skipped(raw, "poza katalogiem roboczym"))
+            result.skipped.append(Skipped(raw, tr("poza katalogiem roboczym")))
             continue
         if any(is_secret(part) for part in path.relative_to(workspace).parts):
-            result.skipped.append(Skipped(raw, "plik z sekretami (.env) jest niedostępny"))
+            result.skipped.append(Skipped(raw, tr("plik z sekretami (.env) jest niedostępny")))
             continue
         if not path.exists():
             # Np. „@wszyscy” albo dekorator w kodzie: zostawiamy tekst bez zmian.
             if "/" in raw or "." in raw:
-                result.skipped.append(Skipped(raw, "nie ma takiego pliku"))
+                result.skipped.append(Skipped(raw, tr("nie ma takiego pliku")))
             continue
         shown = _display(workspace, path)
         if path.is_dir():
@@ -228,8 +238,10 @@ def expand(text: str, workspace: Path, pdf_tool: str | None = "read_file") -> Ex
                 result.skipped.append(
                     Skipped(
                         raw,
-                        "ten model nie czyta PDF-ów; zainstaluj dodatek: "
-                        'pip install "diy-agent-toolkit[pdf]"',
+                        tr(
+                            "ten model nie czyta PDF-ów; zainstaluj dodatek: pip install "
+                            '"diy-agent-toolkit[pdf]"'
+                        ),
                     )
                 )
                 continue
@@ -238,11 +250,19 @@ def expand(text: str, workspace: Path, pdf_tool: str | None = "read_file") -> Ex
             try:
                 size = path.stat().st_size
             except OSError as exc:
-                result.skipped.append(Skipped(raw, f"nie da się odczytać ({exc.strerror or exc})"))
+                result.skipped.append(
+                    Skipped(raw, tr("nie da się odczytać ({x})").format(x=exc.strerror or exc))
+                )
                 continue
-            note = (
-                f"{media.capitalize()} ({path.suffix.lower().lstrip('.')}, {human_size(size)}); "
-                f'treść nie jest wklejona. Odczytaj plik narzędziem {reader}("{shown}").'
+            note = tr(
+                "{capitalize} ({lstrip}, {human_size}); treść nie jest wklejona. "
+                'Odczytaj plik narzędziem {reader}("{shown}").'
+            ).format(
+                capitalize=tr(media).capitalize(),
+                lstrip=path.suffix.lower().lstrip("."),
+                human_size=human_size(size),
+                reader=reader,
+                shown=shown,
             )
             result.attachments.append(Attachment(shown, note, size, media=media, reader=reader))
             continue
@@ -253,22 +273,31 @@ def expand(text: str, workspace: Path, pdf_tool: str | None = "read_file") -> Ex
                 result.skipped.append(
                     Skipped(
                         raw,
-                        f"za duży ({human_size(size)}, limit {limit}); agent może go "
-                        "przeczytać narzędziem read_file",
+                        tr(
+                            "za duży ({human_size}, limit {limit}); agent może go przeczytać "
+                            "narzędziem read_file"
+                        ).format(human_size=human_size(size), limit=limit),
                     )
                 )
                 continue
             if total + size > MAX_TOTAL_BYTES:
                 result.skipped.append(
-                    Skipped(raw, f"łączny limit dołączonych plików ({human_size(MAX_TOTAL_BYTES)})")
+                    Skipped(
+                        raw,
+                        tr("łączny limit dołączonych plików ({human_size})").format(
+                            human_size=human_size(MAX_TOTAL_BYTES)
+                        ),
+                    )
                 )
                 continue
             data = path.read_bytes()
         except OSError as exc:
-            result.skipped.append(Skipped(raw, f"nie da się odczytać ({exc.strerror or exc})"))
+            result.skipped.append(
+                Skipped(raw, tr("nie da się odczytać ({x})").format(x=exc.strerror or exc))
+            )
             continue
         if _looks_binary(data):
-            result.skipped.append(Skipped(raw, "plik binarny"))
+            result.skipped.append(Skipped(raw, tr("plik binarny")))
             continue
         try:
             content = data.decode("utf-8")

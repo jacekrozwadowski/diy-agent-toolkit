@@ -10,10 +10,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+# Testy sprawdzają polskie komunikaty: język interfejsu ustalamy przed importem pakietu (F-36).
+os.environ["DIY_LANG"] = "pl"
+
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from pydantic import Field
+
+from diy_agent_toolkit import i18n
 
 
 class FakeToolModel(GenericFakeChatModel):
@@ -172,3 +178,13 @@ def memory_keyring(monkeypatch: pytest.MonkeyPatch) -> MemoryKeyring:
 
     monkeypatch.setattr(keyring.core, "_keyring_backend", _Backend())
     return store
+
+
+@pytest.fixture
+def english() -> Iterator[None]:
+    """Angielski interfejs na czas testu (F-36)."""
+    i18n.set_lang("en")
+    try:
+        yield
+    finally:
+        i18n.set_lang("pl")

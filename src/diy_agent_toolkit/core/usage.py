@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -93,27 +94,32 @@ class Price:
 def prices_from_dict(raw: Any, path: Path, base: Mapping[str, Price]) -> dict[str, Price]:
     """Sekcja ``[prices."<model>"]`` z pliku konfiguracji (projekt nadpisuje użytkownika)."""
     if not isinstance(raw, dict):
-        raise ConfigError(f"W pliku {path} sekcja [prices] ma zły format.")
+        raise ConfigError(tr("W pliku {path} sekcja [prices] ma zły format.").format(path=path))
     out = dict(base)
     example = '[prices."gpt-4.1"] input = 2.0, output = 8.0'
     for model, data in raw.items():
         if not isinstance(data, dict):
             raise ConfigError(
-                f"W pliku {path} ceny modelu {model!r} muszą być tabelą TOML.",
-                hint=f"Np. {example} (USD za 1 mln tokenów).",
+                tr("W pliku {path} ceny modelu {model!r} muszą być tabelą TOML.").format(
+                    path=path, model=model
+                ),
+                hint=tr("Np. {example} (USD za 1 mln tokenów).").format(example=example),
             )
         unknown = set(data) - set(PRICE_KEYS)
         if unknown:
             raise ConfigError(
-                f"W pliku {path}, ceny modelu {model!r}: nieznane klucze "
-                f"{', '.join(sorted(unknown))}.",
-                hint=f"Dozwolone: {', '.join(PRICE_KEYS)} (USD za 1 mln tokenów).",
+                tr("W pliku {path}, ceny modelu {model!r}: nieznane klucze {x}.").format(
+                    path=path, model=model, x=", ".join(sorted(unknown))
+                ),
+                hint=tr("Dozwolone: {x} (USD za 1 mln tokenów).").format(x=", ".join(PRICE_KEYS)),
             )
         values: dict[str, float] = {}
         for key, value in data.items():
             if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
                 raise ConfigError(
-                    f"W pliku {path}, ceny modelu {model!r}: {key} musi być liczbą >= 0."
+                    tr("W pliku {path}, ceny modelu {model!r}: {key} musi być liczbą >= 0.").format(
+                        path=path, model=model, key=key
+                    )
                 )
             values[key] = float(value)
         out[str(model)] = Price(**values)
@@ -191,8 +197,10 @@ class UsageStore:
             self._conn.commit()
         except sqlite3.Error as exc:
             raise ConfigError(
-                f"Nie mogę otworzyć pliku {self.path}: {exc}",
-                hint="Sprawdź uprawnienia do katalogu albo ustaw inny katalog zmienną DIY_HOME.",
+                tr("Nie mogę otworzyć pliku {path}: {exc}").format(path=self.path, exc=exc),
+                hint=tr(
+                    "Sprawdź uprawnienia do katalogu albo ustaw inny katalog zmienną DIY_HOME."
+                ),
             ) from exc
         self._lock = threading.Lock()
 
@@ -384,7 +392,7 @@ def _recorder_class() -> type:
                     source=current_source(),
                 )
             except Exception as exc:  # licznik nie może psuć rozmowy
-                log.warning("Nie zapisano zużycia tokenów: %s", exc)
+                log.warning(tr("Nie zapisano zużycia tokenów: %s"), exc)
 
     return UsageRecorder
 
@@ -430,28 +438,34 @@ def fmt_cost(value: float | None) -> str:
 
 def _when(stamp: str | None) -> str:
     if not stamp:
-        return "od początku"
+        return tr("od początku")
     try:
         local = datetime.fromisoformat(stamp).astimezone()
     except ValueError:
-        return f"od {stamp}"
-    return f"od resetu {local.strftime('%Y-%m-%d %H:%M')}"
+        return tr("od {stamp}").format(stamp=stamp)
+    return tr("od resetu {strftime}").format(strftime=local.strftime("%Y-%m-%d %H:%M"))
 
 
 def _line(row: Totals, price: Price | None) -> str:
     head = f"{row.profile} · {row.model}"
     if row.no_data:
-        return f"{head}: brak danych (serwer nie podaje zużycia), wywołań: {row.calls}"
-    tokens = f"wejście {fmt_tokens(row.input)}, wyjście {fmt_tokens(row.output)}"
+        return tr("{head}: brak danych (serwer nie podaje zużycia), wywołań: {calls}").format(
+            head=head, calls=row.calls
+        )
+    tokens = tr("wejście {fmt_tokens}, wyjście {fmt_tokens2}").format(
+        fmt_tokens=fmt_tokens(row.input), fmt_tokens2=fmt_tokens(row.output)
+    )
     if row.cache_read or row.cache_write:
-        tokens += (
-            f", cache: odczyt {fmt_tokens(row.cache_read)}, zapis {fmt_tokens(row.cache_write)}"
+        tokens += tr(", cache: odczyt {fmt_tokens}, zapis {fmt_tokens2}").format(
+            fmt_tokens=fmt_tokens(row.cache_read), fmt_tokens2=fmt_tokens(row.cache_write)
         )
     cost = row.cost(price)
-    money = fmt_cost(cost) if cost is not None else "brak ceny"
-    text = f"{head}: {tokens} · {money} · wywołań: {row.calls}"
+    money = fmt_cost(cost) if cost is not None else tr("brak ceny")
+    text = tr("{head}: {tokens} · {money} · wywołań: {calls}").format(
+        head=head, tokens=tokens, money=money, calls=row.calls
+    )
     if row.missing:
-        text += f" (bez danych: {row.missing})"
+        text += tr(" (bez danych: {missing})").format(missing=row.missing)
     return text
 
 
@@ -467,13 +481,13 @@ def report_lines(
     if thread_rows is not None:
         thread_rows = list(thread_rows)
         if thread_rows:
-            lines.append("Ta rozmowa:")
+            lines.append(tr("Ta rozmowa:"))
             lines += [f"  {_line(r, prices.get(r.model))}" for r in thread_rows]
             lines.append("")
     if not rows:
-        lines.append("Brak zapisanego zużycia (od ostatniego resetu).")
+        lines.append(tr("Brak zapisanego zużycia (od ostatniego resetu)."))
         return lines
-    lines.append("Profile i modele:")
+    lines.append(tr("Profile i modele:"))
     total_cost = 0.0
     priced = unpriced = 0
     for row in rows:
@@ -488,26 +502,30 @@ def report_lines(
     whole = Totals()
     for row in rows:
         whole.add(row)
-    money = fmt_cost(total_cost) if priced else "brak ceny"
-    summary = (
-        f"Razem: wejście {fmt_tokens(whole.input)}, wyjście {fmt_tokens(whole.output)} · {money}"
+    money = fmt_cost(total_cost) if priced else tr("brak ceny")
+    summary = tr("Razem: wejście {fmt_tokens}, wyjście {fmt_tokens2} · {money}").format(
+        fmt_tokens=fmt_tokens(whole.input), fmt_tokens2=fmt_tokens(whole.output), money=money
     )
     if priced and unpriced:
-        summary += " (tylko modele z ceną)"
+        summary += tr(" (tylko modele z ceną)")
     lines += ["", summary]
     missing = sorted({r.model for r in rows if r.model not in prices and not r.no_data})
     if missing:
         lines.append(
-            f"Brak cen dla: {', '.join(missing)}. Dodaj w ~/.diy/config.toml sekcję "
-            f'[prices."{missing[0]}"] z polami input i output (USD za 1 mln tokenów), '
-            "opcjonalnie cache_read i cache_write."
+            tr(
+                "Brak cen dla: {x}. Dodaj w ~/.diy/config.toml sekcję "
+                '[prices."{missing}"] z polami input i output (USD za 1 mln '
+                "tokenów), opcjonalnie cache_read i cache_write."
+            ).format(x=", ".join(missing), missing=missing[0])
         )
         used = {r.model for r in rows}
         unused = sorted(set(prices) - used)
         if unused:
             lines.append(
-                f"Ceny w konfiguracji bez użycia: {', '.join(unused)}. "
-                'Nazwa w [prices."..."] musi być taka jak model w profilu.'
+                tr(
+                    'Ceny w konfiguracji bez użycia: {x}. Nazwa w [prices."..."] musi '
+                    "być taka jak model w profilu."
+                ).format(x=", ".join(unused))
             )
     return lines
 

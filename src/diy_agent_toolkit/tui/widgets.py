@@ -22,6 +22,7 @@ from textual.widgets.option_list import Option
 from diy_agent_toolkit.core.mentions import format_mention
 from diy_agent_toolkit.core.session import ApprovalRequest, Decision
 from diy_agent_toolkit.core.threads import ThreadInfo
+from diy_agent_toolkit.i18n import tr
 
 HISTORY_LIMIT = 500
 
@@ -254,20 +255,20 @@ def todos_markup(todos: list[dict[str, Any]]) -> str:
         if todo.get("status") == "completed":
             content = f"[dim strike]{content}[/]"
         lines.append(f"{icon} {content}")
-    return "\n".join(lines) or "[dim](brak)[/]"
+    return "\n".join(lines) or tr("[dim](brak)[/]")
 
 
 class ApprovalScreen(ModalScreen[Decision]):
     """Okno zatwierdzenia: tak / nie / zawsze w tej sesji, z podglądem diffu (F-04)."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("t,y", "decide('approve')", "Tak"),
-        Binding("n,escape", "decide('reject')", "Nie"),
-        Binding("z,a", "decide('always')", "Zawsze"),
-        Binding("up", "scroll_diff(-1)", "W górę", show=False),
-        Binding("down", "scroll_diff(1)", "W dół", show=False),
-        Binding("pageup", "scroll_diff(-10)", "Strona w górę", show=False),
-        Binding("pagedown", "scroll_diff(10)", "Strona w dół", show=False),
+        Binding("t,y", "decide('approve')", tr("Tak")),
+        Binding("n,escape", "decide('reject')", tr("Nie")),
+        Binding("z,a", "decide('always')", tr("Zawsze")),
+        Binding("up", "scroll_diff(-1)", tr("W górę"), show=False),
+        Binding("down", "scroll_diff(1)", tr("W dół"), show=False),
+        Binding("pageup", "scroll_diff(-10)", tr("Strona w górę"), show=False),
+        Binding("pagedown", "scroll_diff(10)", tr("Strona w dół"), show=False),
     ]
 
     # Najwyższy podgląd diffu na dużym ekranie; na małym podgląd jest niższy (patrz _fit).
@@ -282,7 +283,7 @@ class ApprovalScreen(ModalScreen[Decision]):
     def compose(self) -> ComposeResult:
         request = self.request
         with Vertical(id="approval"):
-            title = f"Agent prosi o zgodę {self.position}".rstrip()
+            title = tr("Agent prosi o zgodę {position}").format(position=self.position).rstrip()
             yield Static(Text(title, style="bold"), id="approval-title")
             yield Static(Text(request.summary()), id="approval-summary")
             with VerticalScroll(id="approval-diff"):
@@ -292,13 +293,15 @@ class ApprovalScreen(ModalScreen[Decision]):
                     args = json.dumps(request.args, ensure_ascii=False, indent=2)
                     yield Static(Syntax(args, "json", theme="ansi_dark", word_wrap=True))
             with Horizontal(id="approval-buttons"):
-                yield Button("Tak (t)", id="approve", variant="success")
-                yield Button("Nie (n)", id="reject", variant="error")
-                yield Button("Zawsze (z)", id="always")
+                yield Button(tr("Tak (t)"), id="approve", variant="success")
+                yield Button(tr("Nie (n)"), id="reject", variant="error")
+                yield Button(tr("Zawsze (z)"), id="always")
             yield Static(
                 Text(
-                    f"t: tak · n lub Esc: nie · z: zawsze dla {request.name} w tej sesji · "
-                    "↑↓ PgUp PgDn: przewijanie podglądu"
+                    tr(
+                        "t: tak · n lub Esc: nie · z: zawsze dla {name} w tej sesji · ↑↓ "
+                        "PgUp PgDn: przewijanie podglądu"
+                    ).format(name=request.name)
                 ),
                 id="approval-keys",
             )
@@ -341,7 +344,7 @@ class ApprovalScreen(ModalScreen[Decision]):
 class ResumeScreen(ModalScreen[str | None]):
     """Wybór zapisanej rozmowy do wznowienia (``/resume``)."""
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Anuluj")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", tr("Anuluj"))]
 
     def __init__(self, threads: list[ThreadInfo], current: str | None) -> None:
         super().__init__()
@@ -350,11 +353,11 @@ class ResumeScreen(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="resume"):
-            yield Static(Text("Wznów rozmowę (Enter wybiera, Esc anuluje)", style="bold"))
+            yield Static(Text(tr("Wznów rozmowę (Enter wybiera, Esc anuluje)"), style="bold"))
             options = []
             for info in self.threads:
                 mark = "● " if info.id == self.current else "  "
-                label = f"{mark}{info.when()}  {info.title or '(bez tytułu)'}  [{info.id}]"
+                label = f"{mark}{info.when()}  {info.title or tr('(bez tytułu)')}  [{info.id}]"
                 options.append(Option(Text(label), id=info.id))
             yield OptionList(*options, id="resume-list")
 

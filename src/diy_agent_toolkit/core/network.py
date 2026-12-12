@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 DEFAULT_USER_ENV = "DIY_PROXY_USER"
 DEFAULT_PASSWORD_ENV = "DIY_PROXY_PASSWORD"
@@ -51,10 +52,10 @@ class NetworkSettings:
     def describe(self) -> str:
         """Krótki opis do komunikatów, bez hasła."""
         if not self.proxy:
-            return "bez proxy z konfiguracji"
+            return tr("bez proxy z konfiguracji")
         auth = self.proxy_auth()
-        who = f" jako {auth[0]}" if auth else ""
-        return f"przez proxy {self.proxy}{who}"
+        who = tr(" jako {auth}").format(auth=auth[0]) if auth else ""
+        return tr("przez proxy {proxy}{who}").format(proxy=self.proxy, who=who)
 
 
 NETWORK_KEYS = set(NetworkSettings.__dataclass_fields__)
@@ -64,8 +65,8 @@ def network_from_dict(data: dict[str, Any], base: NetworkSettings | None = None)
     unknown = set(data) - NETWORK_KEYS
     if unknown:
         raise ConfigError(
-            f"Nieznane pola w sekcji [network]: {', '.join(sorted(unknown))}.",
-            hint=f"Dozwolone pola: {', '.join(sorted(NETWORK_KEYS))}.",
+            tr("Nieznane pola w sekcji [network]: {x}.").format(x=", ".join(sorted(unknown))),
+            hint=tr("Dozwolone pola: {x}.").format(x=", ".join(sorted(NETWORK_KEYS))),
         )
     merged = {**(base.__dict__ if base else {}), **data}
     settings = NetworkSettings(**merged)
@@ -78,22 +79,28 @@ def validate_network(settings: NetworkSettings) -> None:
         parts = urlsplit(settings.proxy)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ConfigError(
-                f"Zły adres proxy: {mask_url(settings.proxy)}.",
-                hint='Podaj pełny adres, np. proxy = "http://proxy.firma.pl:8080".',
+                tr("Zły adres proxy: {mask_url}.").format(mask_url=mask_url(settings.proxy)),
+                hint=tr('Podaj pełny adres, np. proxy = "http://proxy.firma.pl:8080".'),
             )
         if parts.username or parts.password:
             raise ConfigError(
-                "Adres proxy w config.toml nie może zawierać loginu ani hasła.",
+                tr("Adres proxy w config.toml nie może zawierać loginu ani hasła."),
                 hint=(
-                    f"Usuń je z adresu i zapisz w ~/.diy/.env jako "
-                    f"{settings.proxy_user_env}=... i {settings.proxy_password_env}=... "
-                    "(albo uruchom `diy init`)."
+                    tr(
+                        "Usuń je z adresu i zapisz w ~/.diy/.env jako {proxy_user_env}=... "
+                        "i {proxy_password_env}=... (albo uruchom `diy init`)."
+                    ).format(
+                        proxy_user_env=settings.proxy_user_env,
+                        proxy_password_env=settings.proxy_password_env,
+                    )
                 ),
             )
     if settings.ca_bundle and not Path(settings.ca_bundle).expanduser().is_file():
         raise ConfigError(
-            f"Nie ma pliku z certyfikatami CA: {settings.ca_bundle}.",
-            hint="Popraw ścieżkę ca_bundle w sekcji [network] albo ją usuń.",
+            tr("Nie ma pliku z certyfikatami CA: {ca_bundle}.").format(
+                ca_bundle=settings.ca_bundle
+            ),
+            hint=tr("Popraw ścieżkę ca_bundle w sekcji [network] albo ją usuń."),
         )
 
 

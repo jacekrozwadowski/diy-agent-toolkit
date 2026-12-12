@@ -30,6 +30,7 @@ from typing import Any
 
 from diy_agent_toolkit.core import config
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 TOKEN_ENV = "DIY_MCP_TOKEN"
 CERT_DIR = "mcp"
@@ -260,13 +261,17 @@ def load_cert(path: Path) -> Any:
     try:
         data = path.read_bytes()
     except OSError as exc:
-        raise ConfigError(f"Nie da się odczytać certyfikatu {path}: {exc.strerror}.") from None
+        raise ConfigError(
+            tr("Nie da się odczytać certyfikatu {path}: {strerror}.").format(
+                path=path, strerror=exc.strerror
+            )
+        ) from None
     try:
         return x509.load_pem_x509_certificate(data)
     except ValueError:
         raise ConfigError(
-            f"Plik {path} nie jest certyfikatem PEM.",
-            hint="Podaj certyfikat w formacie PEM (tekst od -----BEGIN CERTIFICATE-----).",
+            tr("Plik {path} nie jest certyfikatem PEM.").format(path=path),
+            hint=tr("Podaj certyfikat w formacie PEM (tekst od -----BEGIN CERTIFICATE-----)."),
         ) from None
 
 
@@ -313,11 +318,11 @@ def user_cert(cert: Path, key: Path | None) -> CertFiles:
     load_cert(cert)
     key_path = (key or cert).expanduser()
     if not key_path.is_file():
-        raise ConfigError(f"Nie ma pliku klucza {key_path}.")
+        raise ConfigError(tr("Nie ma pliku klucza {key_path}.").format(key_path=key_path))
     if key is None and b"PRIVATE KEY" not in key_path.read_bytes():
         raise ConfigError(
-            f"Plik {cert} nie zawiera klucza prywatnego.",
-            hint="Podaj klucz osobno: --key plik.key (albo key = ... w [mcp_server]).",
+            tr("Plik {cert} nie zawiera klucza prywatnego.").format(cert=cert),
+            hint=tr("Podaj klucz osobno: --key plik.key (albo key = ... w [mcp_server])."),
         )
     return CertFiles(cert=cert, key=key_path)
 
@@ -326,11 +331,13 @@ def describe(files: CertFiles) -> list[str]:
     """Kilka linii o certyfikacie do pokazania przy starcie serwera."""
     cert = load_cert(files.cert)
     lines = [
-        f"Certyfikat: {files.cert}",
-        f"  nazwy: {', '.join(cert_hosts(cert)) or '(brak SAN)'}",
-        f"  ważny do: {cert.not_valid_after_utc:%Y-%m-%d}",
+        tr("Certyfikat: {cert}").format(cert=files.cert),
+        tr("  nazwy: {x}").format(x=", ".join(cert_hosts(cert)) or tr("(brak SAN)")),
+        tr("  ważny do: {not_valid_after_utc:%Y-%m-%d}").format(
+            not_valid_after_utc=cert.not_valid_after_utc
+        ),
         f"  SHA-256: {fingerprint(cert)}",
     ]
     if files.ca is not None:
-        lines.append(f"  CA do zaufania w kliencie: {files.ca}")
+        lines.append(tr("  CA do zaufania w kliencie: {ca}").format(ca=files.ca))
     return lines

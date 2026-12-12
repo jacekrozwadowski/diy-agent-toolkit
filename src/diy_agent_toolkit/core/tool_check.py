@@ -21,6 +21,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
+from diy_agent_toolkit.i18n import tr
+
 MARKER = "DIY_TOOL_CHECK:"
 
 
@@ -61,19 +63,28 @@ def check(tool_path: Path, test_path: Path, tool_name: str) -> dict[str, Any]:
     try:
         module = _load(tool_path, tool_path.stem)
     except BaseException as exc:
-        result["errors"].append(f"Nie da się wczytać {tool_path.name}: {_short_trace(exc, files)}")
+        result["errors"].append(
+            tr("Nie da się wczytać {name}: {short_trace}").format(
+                name=tool_path.name, short_trace=_short_trace(exc, files)
+            )
+        )
         return result
     tools = {v.name: v for v in vars(module).values() if isinstance(v, BaseTool)}
     if tool_name not in tools:
-        found = ", ".join(sorted(tools)) or "żadnego"
+        found = ", ".join(sorted(tools)) or tr("żadnego")
         result["errors"].append(
-            f"W {tool_path.name} nie ma narzędzia @tool o nazwie {tool_name!r} (jest: {found}). "
-            f"Funkcja z dekoratorem @tool musi nazywać się {tool_name}."
+            tr(
+                "W {name} nie ma narzędzia @tool o nazwie {tool_name!r} (jest: "
+                "{found}). Funkcja z dekoratorem @tool musi nazywać się "
+                "{tool_name}."
+            ).format(name=tool_path.name, tool_name=tool_name, found=found)
         )
         return result
     entry = tools[tool_name]
     if not (entry.description or "").strip():
-        result["errors"].append(f"Narzędzie {tool_name} nie ma opisu (docstring).")
+        result["errors"].append(
+            tr("Narzędzie {tool_name} nie ma opisu (docstring).").format(tool_name=tool_name)
+        )
     result["tool"] = {
         "description": entry.description,
         "args": entry.args,
@@ -83,7 +94,11 @@ def check(tool_path: Path, test_path: Path, tool_name: str) -> dict[str, Any]:
     try:
         tests_module = _load(test_path, test_path.stem)
     except BaseException as exc:
-        result["errors"].append(f"Nie da się wczytać {test_path.name}: {_short_trace(exc, files)}")
+        result["errors"].append(
+            tr("Nie da się wczytać {name}: {short_trace}").format(
+                name=test_path.name, short_trace=_short_trace(exc, files)
+            )
+        )
         return result
     tests = [
         (n, f)
@@ -91,16 +106,26 @@ def check(tool_path: Path, test_path: Path, tool_name: str) -> dict[str, Any]:
         if n.startswith("test_") and inspect.isfunction(f) and f.__module__ == test_path.stem
     ]
     if not tests:
-        result["errors"].append(f"W {test_path.name} nie ma żadnej funkcji test_*.")
+        result["errors"].append(
+            tr("W {name} nie ma żadnej funkcji test_*.").format(name=test_path.name)
+        )
     for test_name, func in tests:
         if inspect.signature(func).parameters:
-            result["errors"].append(f"Test {test_name} ma parametry; testy muszą być bez nich.")
+            result["errors"].append(
+                tr("Test {test_name} ma parametry; testy muszą być bez nich.").format(
+                    test_name=test_name
+                )
+            )
             continue
         try:
             func()
         except BaseException as exc:
             result["tests"].append({"name": test_name, "ok": False})
-            result["errors"].append(f"Test {test_name} nie przeszedł: {_short_trace(exc, files)}")
+            result["errors"].append(
+                tr("Test {test_name} nie przeszedł: {short_trace}").format(
+                    test_name=test_name, short_trace=_short_trace(exc, files)
+                )
+            )
         else:
             result["tests"].append({"name": test_name, "ok": True})
     return result

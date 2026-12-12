@@ -21,6 +21,7 @@ from diy_agent_toolkit.cli._common import (
     registry_notes,
 )
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 DEFAULT_AGENT = "default"
 
@@ -32,14 +33,14 @@ def _parse_positionals(values: list[str]) -> tuple[str, str]:
         agent, task = values
     else:
         raise ConfigError(
-            "Za dużo argumentów.",
-            hint='Ujmij zadanie w cudzysłów: diy run "treść zadania".',
+            tr("Za dużo argumentów."),
+            hint=tr('Ujmij zadanie w cudzysłów: diy run "treść zadania".'),
         )
     if task == "-":
         task = sys.stdin.read()
     task = task.strip()
     if not task:
-        raise ConfigError("Puste zadanie.", hint='Podaj treść, np. diy run "Wypisz pliki".')
+        raise ConfigError(tr("Puste zadanie."), hint=tr('Podaj treść, np. diy run "Wypisz pliki".'))
     return agent, task
 
 
@@ -77,44 +78,50 @@ def run(
     args: Annotated[
         list[str],
         typer.Argument(
-            metavar="[AGENT] ZADANIE",
-            help='Treść zadania; "-" czyta ją ze standardowego wejścia. '
-            "Opcjonalnie najpierw nazwa agenta z .diy/agents/ (domyślnie 'default'). "
-            "Plik .yaml (albo plik.py z @flow) uruchamia przepływ.",
+            metavar=tr("[AGENT] ZADANIE"),
+            help=tr(
+                'Treść zadania; "-" czyta ją ze standardowego wejścia. Opcjonalnie '
+                "najpierw nazwa agenta z .diy/agents/ (domyślnie 'default'). Plik "
+                ".yaml (albo plik.py z @flow) uruchamia przepływ."
+            ),
             show_default=False,
         ),
     ],
     profile_name: Annotated[
         str | None,
-        typer.Option("--profile", "-p", help="Profil z konfiguracji (domyślnie default_profile)."),
+        typer.Option(
+            "--profile", "-p", help=tr("Profil z konfiguracji (domyślnie default_profile).")
+        ),
     ] = None,
     model_name: Annotated[
-        str | None, typer.Option("--model", "-m", help="Nadpisz model z profilu.")
+        str | None, typer.Option("--model", "-m", help=tr("Nadpisz model z profilu."))
     ] = None,
     workspace_opt: Annotated[
         Path | None,
-        typer.Option("--workspace", "-C", help="Katalog roboczy agenta (domyślnie bieżący)."),
+        typer.Option("--workspace", "-C", help=tr("Katalog roboczy agenta (domyślnie bieżący).")),
     ] = None,
-    as_json: Annotated[bool, typer.Option("--json", help="Wynik jako JSON na stdout.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON na stdout."))] = False,
     read_only: Annotated[
         bool,
-        typer.Option("--read-only", help="Agent może tylko czytać pliki, bez zapisu."),
+        typer.Option("--read-only", help=tr("Agent może tylko czytać pliki, bez zapisu.")),
     ] = False,
     quiet: Annotated[
-        bool, typer.Option("--quiet", "-q", help="Nie pokazuj postępu na stderr.")
+        bool, typer.Option("--quiet", "-q", help=tr("Nie pokazuj postępu na stderr."))
     ] = False,
     inputs: Annotated[
         list[str] | None,
         typer.Option(
             "--input",
             "-i",
-            metavar="KLUCZ=WARTOŚĆ",
-            help="Przepływ: parametr wejściowy (można powtarzać).",
+            metavar=tr("KLUCZ=WARTOŚĆ"),
+            help=tr("Przepływ: parametr wejściowy (można powtarzać)."),
         ),
     ] = None,
     input_file: Annotated[
         Path | None,
-        typer.Option("--input-file", metavar="PLIK.json", help="Przepływ: parametry z JSON."),
+        typer.Option(
+            "--input-file", metavar=tr("PLIK.json"), help=tr("Przepływ: parametry z JSON.")
+        ),
     ] = None,
     shell: ShellOpt = None,
     add_dir: AddDirOpt = None,
@@ -131,19 +138,22 @@ def run(
 
         if len(args) > 1:
             raise ConfigError(
-                "Przepływ przyjmuje parametry przez --input, nie jako tekst zadania.",
-                hint=f"Np. diy run {args[0]} --input klucz=wartość",
+                tr("Przepływ przyjmuje parametry przez --input, nie jako tekst zadania."),
+                hint=tr("Np. diy run {args} --input klucz=wartość").format(args=args[0]),
             )
         if shell is not None or add_dir or add_dir_write:
             raise ConfigError(
-                "--shell i --add-dir działają tylko dla zadań agenta, nie dla przepływów.",
-                hint="Przepływ korzysta z sekcji [shell] i [access] w ~/.diy/config.toml; "
-                "zgodę na dowolne komendy daje approve: [execute].",
+                tr("--shell i --add-dir działają tylko dla zadań agenta, nie dla przepływów."),
+                hint=tr(
+                    "Przepływ korzysta z sekcji [shell] i [access] w "
+                    "~/.diy/config.toml; zgodę na dowolne komendy daje approve: "
+                    "[execute]."
+                ),
             )
         if read_only:
             raise ConfigError(
-                "--read-only działa tylko dla zadań agenta, nie dla przepływów.",
-                hint="W przepływie ustaw read_only: true w kroku agent.",
+                tr("--read-only działa tylko dla zadań agenta, nie dla przepływów."),
+                hint=tr("W przepływie ustaw read_only: true w kroku agent."),
             )
         return run_flow_cli(
             args[0],
@@ -157,13 +167,15 @@ def run(
         )
     if inputs or input_file is not None:
         raise ConfigError(
-            "--input i --input-file działają tylko z plikiem przepływu.",
-            hint="Np. diy run raport.yaml --input katalog=dane",
+            tr("--input i --input-file działają tylko z plikiem przepływu."),
+            hint=tr("Np. diy run raport.yaml --input katalog=dane"),
         )
     agent_name, task = _parse_positionals(args)
     workspace = (workspace_opt or Path.cwd()).resolve()
     if not workspace.is_dir():
-        raise ConfigError(f"Katalog roboczy {workspace} nie istnieje.")
+        raise ConfigError(
+            tr("Katalog roboczy {workspace} nie istnieje.").format(workspace=workspace)
+        )
 
     config.load_env_files(workspace)
     settings = apply_security(config.load_settings(workspace), shell, add_dir, add_dir_write)
@@ -195,8 +207,16 @@ def run(
         eprint(note)
     if not quiet:
         via = f" · {settings.network.describe()}" if settings.network.proxy else ""
-        who = f" · agent {agent_name}" if agent_name != DEFAULT_AGENT else ""
-        eprint(f"diy{who} · profil {profile.name} · model {profile.model} · {workspace}{via}")
+        who = (
+            tr(" · agent {agent_name}").format(agent_name=agent_name)
+            if agent_name != DEFAULT_AGENT
+            else ""
+        )
+        eprint(
+            tr("diy{who} · profil {name} · model {model} · {workspace}{via}").format(
+                who=who, name=profile.name, model=profile.model, workspace=workspace, via=via
+            )
+        )
         for note in expanded.notes():
             eprint(f"  {note}")
 

@@ -35,6 +35,7 @@ from diy_agent_toolkit.core.session import (
     UsageUpdated,
     subagent_preview,
 )
+from diy_agent_toolkit.i18n import tr
 from diy_agent_toolkit.tui import commands
 from diy_agent_toolkit.tui.widgets import (
     ApprovalScreen,
@@ -58,7 +59,9 @@ FILES_CACHE_SECONDS = 10.0
 def default_error(exc: BaseException, session: ChatSession | None) -> str:
     message = getattr(exc, "message", None) or f"{type(exc).__name__}: {exc}"
     hint = getattr(exc, "hint", None)
-    return f"Błąd: {message}" + (f"\nPodpowiedź: {hint}" if hint else "")
+    return tr("Błąd: {message}").format(message=message) + (
+        tr("\nPodpowiedź: {hint}").format(hint=hint) if hint else ""
+    )
 
 
 def format_usage(usage: dict[str, int]) -> str:
@@ -66,7 +69,11 @@ def format_usage(usage: dict[str, int]) -> str:
         return ""
     total = usage.get("total_tokens", 0)
     inp, out = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
-    return f"tokeny: {total:,} (wej. {inp:,} / wyj. {out:,})".replace(",", " ")
+    return (
+        tr("tokeny: {total:,} (wej. {inp:,} / wyj. {out:,})")
+        .format(total=total, inp=inp, out=out)
+        .replace(",", " ")
+    )
 
 
 def step_preview(call: ToolCall) -> str:
@@ -74,7 +81,7 @@ def step_preview(call: ToolCall) -> str:
     if call.name == "write_todos":
         todos = call.args.get("todos")
         count = len(todos) if isinstance(todos, list) else 0
-        return f"write_todos (lista zadań: {count})"
+        return tr("write_todos (lista zadań: {count})").format(count=count)
     return subagent_preview(call) or call.preview()
 
 
@@ -120,10 +127,10 @@ class ChatApp(App[None]):
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "interrupt(False)", "Przerwij", show=False),
-        Binding("ctrl+c", "interrupt", "Przerwij", show=False, priority=True),
-        Binding("ctrl+d", "quit", "Wyjdź", show=False, priority=True),
-        Binding("ctrl+o", "copy_last", "Kopiuj odpowiedź", show=False, priority=True),
+        Binding("escape", "interrupt(False)", tr("Przerwij"), show=False),
+        Binding("ctrl+c", "interrupt", tr("Przerwij"), show=False, priority=True),
+        Binding("ctrl+d", "quit", tr("Wyjdź"), show=False, priority=True),
+        Binding("ctrl+o", "copy_last", tr("Kopiuj odpowiedź"), show=False, priority=True),
     ]
 
     def __init__(
@@ -154,11 +161,16 @@ class ChatApp(App[None]):
     # --- układ ---
 
     def compose(self) -> ComposeResult:
-        yield Static(f"{COMMAND_NAME} {__version__} · ładowanie agenta…", id="top")
+        yield Static(
+            tr("{COMMAND_NAME} {version} · ładowanie agenta…").format(
+                COMMAND_NAME=COMMAND_NAME, version=__version__
+            ),
+            id="top",
+        )
         with Horizontal(id="main"):
             yield VerticalScroll(id="log")
             with Vertical(id="side"):
-                yield Static("Zadania", id="side-title")
+                yield Static(tr("Zadania"), id="side-title")
                 yield Static("", id="todos")
         yield OptionList(id="mentions")
         with Horizontal(id="input-box"):
@@ -167,10 +179,11 @@ class ChatApp(App[None]):
         yield Static(commands.KEYS_TUI, id="status")
 
     def on_mount(self) -> None:
-        welcome = (
-            f"Witaj w {COMMAND_NAME}! Pisz, czego potrzebujesz; agent pracuje na plikach "
-            "w bieżącym katalogu.\n/help pokazuje polecenia, /resume wznawia rozmowę."
-        )
+        welcome = tr(
+            "Witaj w {COMMAND_NAME}! Pisz, czego potrzebujesz; agent pracuje "
+            "na plikach w bieżącym katalogu.\n/help pokazuje polecenia, /resume "
+            "wznawia rozmowę."
+        ).format(COMMAND_NAME=COMMAND_NAME)
         if self._banner:
             welcome += "\n" + self._banner
         self._add(Note(welcome, "welcome"))
@@ -200,7 +213,7 @@ class ChatApp(App[None]):
         self.query_one("#input-box").set_class(busy, "busy")
         status = self.query_one("#status", Static)
         if busy:
-            status.update("Agent pracuje… Esc lub Ctrl+C przerywa.")
+            status.update(tr("Agent pracuje… Esc lub Ctrl+C przerywa."))
         else:
             self._update_status()
 
@@ -215,12 +228,27 @@ class ChatApp(App[None]):
             return
         info = session.info()
         title = f" · {info.title}" if info and info.title else ""
-        mode = " · tylko odczyt" if session.read_only else ""
-        agent = f" · agent {session.agent_name}" if session.agent_name != "default" else ""
+        mode = tr(" · tylko odczyt") if session.read_only else ""
+        agent = (
+            tr(" · agent {agent_name}").format(agent_name=session.agent_name)
+            if session.agent_name != "default"
+            else ""
+        )
         self.query_one("#top", Static).update(
             Text(
-                f"{COMMAND_NAME}{agent} · {session.profile.name} · {session.profile.model} · "
-                f"{session.workspace}{mode} · rozmowa {session.thread_id}{title}"
+                tr(
+                    "{COMMAND_NAME}{agent} · {name} · {model} · {workspace}{mode} · "
+                    "rozmowa {thread_id}{title}"
+                ).format(
+                    COMMAND_NAME=COMMAND_NAME,
+                    agent=agent,
+                    name=session.profile.name,
+                    model=session.profile.model,
+                    workspace=session.workspace,
+                    mode=mode,
+                    thread_id=session.thread_id,
+                    title=title,
+                )
             )
         )
 
@@ -239,7 +267,9 @@ class ChatApp(App[None]):
             self.call_from_thread(self.note, self._format_error(exc, None), "error")
             self.call_from_thread(
                 self.query_one("#top", Static).update,
-                f"{COMMAND_NAME} · agent niedostępny (popraw konfigurację i uruchom ponownie)",
+                tr(
+                    "{COMMAND_NAME} · agent niedostępny (popraw konfigurację i uruchom ponownie)"
+                ).format(COMMAND_NAME=COMMAND_NAME),
             )
             return
         self.call_from_thread(self._session_ready, session)
@@ -261,7 +291,11 @@ class ChatApp(App[None]):
         messages = self.session.history()
         if not messages:
             return
-        self.note(f"Wznowiono rozmowę {self.session.thread_id} ({len(messages)} wiadomości).")
+        self.note(
+            tr("Wznowiono rozmowę {thread_id} ({messages} wiadomości).").format(
+                thread_id=self.session.thread_id, messages=len(messages)
+            )
+        )
         for message in messages:
             if isinstance(message, HumanMessage):
                 self._add(UserMessage(strip_attachments(str(message.text))))
@@ -283,7 +317,7 @@ class ChatApp(App[None]):
         self.log_view.scroll_end(animate=False)
         pending = self.session.pending_approvals()
         if pending:
-            self.note("Ta rozmowa czeka na Twoją zgodę.")
+            self.note(tr("Ta rozmowa czeka na Twoją zgodę."))
             self._ask_approvals(pending)
 
     # --- wejście użytkownika ---
@@ -329,13 +363,13 @@ class ChatApp(App[None]):
         if text.strip().startswith("//"):
             text = text.strip()[1:]
         if self.busy:
-            self.note("Agent jeszcze pracuje. Poczekaj albo przerwij klawiszem Esc.")
+            self.note(tr("Agent jeszcze pracuje. Poczekaj albo przerwij klawiszem Esc."))
             return
         self._add(UserMessage(text))
         self.log_view.scroll_end(animate=False)
         if self.session is None:
             self._queue.append(text)
-            self.note("Agent jeszcze się ładuje; wiadomość pójdzie za chwilę.")
+            self.note(tr("Agent jeszcze się ładuje; wiadomość pójdzie za chwilę."))
             return
         session = self.session
         self._start_turn(lambda emit: session.send(text, emit))
@@ -353,13 +387,13 @@ class ChatApp(App[None]):
             self._steps.clear()
             return
         if not commands.known(name):
-            self.note(f"Nie znam polecenia {name}. Lista: /help", "error")
+            self.note(tr("Nie znam polecenia {name}. Lista: /help").format(name=name), "error")
             return
         if self.session is None:
-            self.note("Agent jeszcze się ładuje albo nie działa. Spróbuj za chwilę.", "error")
+            self.note(tr("Agent jeszcze się ładuje albo nie działa. Spróbuj za chwilę."), "error")
             return
         if self.busy and name in ("/model", "/new", "/resume"):
-            self.note("Najpierw poczekaj na koniec odpowiedzi albo przerwij ją (Esc).")
+            self.note(tr("Najpierw poczekaj na koniec odpowiedzi albo przerwij ją (Esc)."))
             return
         session = self.session
         if name == "/copy":
@@ -389,11 +423,11 @@ class ChatApp(App[None]):
             self._show_todos([])
             self._update_top()
             self._update_status()
-            self.note(f"Nowa rozmowa {session.thread_id}.")
+            self.note(tr("Nowa rozmowa {thread_id}.").format(thread_id=session.thread_id))
         elif name == "/resume":
             threads = session.store.list(session.workspace)
             if not threads:
-                self.note("W tym katalogu nie ma jeszcze zapisanych rozmów.")
+                self.note(tr("W tym katalogu nie ma jeszcze zapisanych rozmów."))
                 return
             if arg:
                 try:
@@ -438,7 +472,7 @@ class ChatApp(App[None]):
 
     def _copy_from_history(self, arg: str) -> None:
         if self.session is None:
-            self.note("Agent jeszcze się ładuje. Spróbuj za chwilę.", "error")
+            self.note(tr("Agent jeszcze się ładuje. Spróbuj za chwilę."), "error")
             return
         text, label = commands.copy_payload(self.session.history(), arg)
         if text is None:
@@ -471,7 +505,7 @@ class ChatApp(App[None]):
             return
         if self.busy and self.session is not None:
             self.session.cancel()
-            self.note("Przerywam…")
+            self.note(tr("Przerywam…"))
             return
         if not clear_input:
             return
@@ -479,7 +513,7 @@ class ChatApp(App[None]):
         if chat_input.text:
             chat_input.clear()
         else:
-            self.notify("Wyjście: Ctrl+D albo /exit.", timeout=3)
+            self.notify(tr("Wyjście: Ctrl+D albo /exit."), timeout=3)
 
     # --- praca agenta w tle ---
 
@@ -563,7 +597,7 @@ class ChatApp(App[None]):
         self._set_busy(False)
         self._update_top()
         if result.cancelled:
-            self.note("Przerwano odpowiedź.")
+            self.note(tr("Przerwano odpowiedź."))
         elif result.pending:
             self._ask_approvals(result.pending)
         self.query_one(ChatInput).focus()
@@ -590,7 +624,7 @@ class ChatApp(App[None]):
             def on_decision(decision: Decision | None) -> None:
                 decision = decision or "reject"
                 chosen[(request.interrupt_id, request.index)] = decision
-                label = {"approve": "tak", "reject": "nie", "always": "zawsze w tej sesji"}
+                label = {"approve": "tak", "reject": "nie", "always": tr("zawsze w tej sesji")}
                 self.note(f"{request.summary()}: {label[decision]}")
                 if decision == "always":
                     # Kolejne prośby o to samo narzędzie zatwierdzamy bez pytania.

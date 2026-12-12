@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from diy_agent_toolkit import __version__
 from diy_agent_toolkit.core.errors import ConfigError, DiyError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Settings
@@ -57,10 +58,11 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 _FILTER_KEYS = {"hide", "only"}
 _NETWORK_KEYS = {"host", "port", "path", "cert", "key", "hosts", "allowed_hosts"}
 
-INSTRUCTIONS = (
-    "Narzędzia tego serwera to przepływy (automatyzacje) i narzędzia z DIY Agent Toolkit "
-    "użytkownika. Każde wywołanie jest niezależne: przyjmuje wejście i zwraca wynik. "
-    "Przepływy mogą działać dłużej (kroki z modelem LLM) i raportują postęp."
+INSTRUCTIONS = tr(
+    "Narzędzia tego serwera to przepływy (automatyzacje) i narzędzia z "
+    "DIY Agent Toolkit użytkownika. Każde wywołanie jest niezależne: "
+    "przyjmuje wejście i zwraca wynik. Przepływy mogą działać dłużej "
+    "(kroki z modelem LLM) i raportują postęp."
 )
 
 
@@ -75,9 +77,11 @@ def mcp_available() -> bool:
 def require_mcp() -> None:
     if not mcp_available():
         raise ConfigError(
-            "Serwer MCP wymaga dodatku [mcp].",
-            hint='Zainstaluj: pip install "diy-agent-toolkit[mcp]" '
-            '(albo uv tool install "diy-agent-toolkit[mcp]").',
+            tr("Serwer MCP wymaga dodatku [mcp]."),
+            hint=tr(
+                'Zainstaluj: pip install "diy-agent-toolkit[mcp]" (albo uv tool '
+                'install "diy-agent-toolkit[mcp]").'
+            ),
         )
 
 
@@ -88,7 +92,9 @@ def _patterns(value: Any, where: str, key: str) -> tuple[str, ...]:
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ConfigError(f"{where}: {key} musi być listą nazw (wzorce z * i ?).")
+        raise ConfigError(
+            tr("{where}: {key} musi być listą nazw (wzorce z * i ?).").format(where=where, key=key)
+        )
     return tuple(value)
 
 
@@ -136,8 +142,8 @@ class ServerOptions:
 def server_options(settings: Settings) -> ServerOptions:
     user = dict(settings.user_mcp_server)
     project = dict(settings.project_mcp_server)
-    where_user = "Sekcja [mcp_server] w ~/.diy/config.toml"
-    where_project = "Sekcja [mcp_server] w .diy/config.toml projektu"
+    where_user = tr("Sekcja [mcp_server] w ~/.diy/config.toml")
+    where_project = tr("Sekcja [mcp_server] w .diy/config.toml projektu")
     for data, where, allowed in (
         (user, where_user, _FILTER_KEYS | _NETWORK_KEYS),
         (project, where_project, _FILTER_KEYS),
@@ -145,12 +151,15 @@ def server_options(settings: Settings) -> ServerOptions:
         unknown = set(data) - allowed
         if not unknown:
             continue
-        hint = "Dozwolone pola: " + ", ".join(sorted(allowed)) + "."
+        hint = tr("Dozwolone pola: ") + ", ".join(sorted(allowed)) + "."
         if data is project and unknown & _NETWORK_KEYS:
-            hint = "Ustawienia sieci (host, port, cert...) są tylko w ~/.diy/config.toml."
+            hint = tr("Ustawienia sieci (host, port, cert...) są tylko w ~/.diy/config.toml.")
         if any(isinstance(data[k], dict) for k in unknown):
-            hint += " Zewnętrzne serwery MCP opisuje sekcja [mcp_servers.<nazwa>]."
-        raise ConfigError(f"{where}: nieznane pola {', '.join(sorted(unknown))}.", hint=hint)
+            hint += tr(" Zewnętrzne serwery MCP opisuje sekcja [mcp_servers.<nazwa>].")
+        raise ConfigError(
+            tr("{where}: nieznane pola {x}.").format(where=where, x=", ".join(sorted(unknown))),
+            hint=hint,
+        )
 
     hide: list[str] = []
     only: list[str] | None = None
@@ -161,7 +170,9 @@ def server_options(settings: Settings) -> ServerOptions:
             only = list(_patterns(data["only"], where, "only"))
     port = user.get("port", DEFAULT_PORT)
     if not isinstance(port, int) or not 0 < port < 65536:
-        raise ConfigError(f"{where_user}: port musi być liczbą 1-65535.")
+        raise ConfigError(
+            tr("{where_user}: port musi być liczbą 1-65535.").format(where_user=where_user)
+        )
     path = str(user.get("path", DEFAULT_PATH))
     if not path.startswith("/"):
         path = "/" + path
@@ -197,7 +208,7 @@ class Exposed:
 
     @property
     def title(self) -> str:
-        return f"{'Przepływ' if self.kind == 'flow' else 'Narzędzie'} {self.name}"
+        return f"{tr('Przepływ') if self.kind == 'flow' else tr('Narzędzie')} {self.name}"
 
 
 @dataclass
@@ -208,11 +219,13 @@ class Catalog:
 
 
 def _flow_description(flow: Flow) -> str:
-    text = flow.description or f"Przepływ {flow.name}."
+    text = flow.description or tr("Przepływ {name}.").format(name=flow.name)
     extra = []
     if flow.approve:
-        extra.append(f"Przepływ ma zgodę na: {', '.join(flow.approve)}.")
-    extra.append(f"Plik: {flow.path.name}. Wynik przepływu wraca jako tekst lub JSON.")
+        extra.append(tr("Przepływ ma zgodę na: {x}.").format(x=", ".join(flow.approve)))
+    extra.append(
+        tr("Plik: {name}. Wynik przepływu wraca jako tekst lub JSON.").format(name=flow.path.name)
+    )
     return text + "\n\n" + " ".join(extra)
 
 
@@ -228,12 +241,18 @@ def collect(workspace: Path, registry: Registry, options: ServerOptions | None =
     catalog = Catalog()
     for ref in sorted(discover_flows(workspace).values(), key=lambda r: r.name):
         if ref.error:
-            catalog.notes.append(f"Przepływ {ref.name} pominięty: {ref.error}")
+            catalog.notes.append(
+                tr("Przepływ {name} pominięty: {error}").format(name=ref.name, error=ref.error)
+            )
             continue
         try:
             flow = ref.load()
         except ConfigError as exc:
-            catalog.notes.append(f"Przepływ {ref.name} pominięty: {exc.message}")
+            catalog.notes.append(
+                tr("Przepływ {name} pominięty: {message}").format(
+                    name=ref.name, message=exc.message
+                )
+            )
             continue
         if not flow.mcp or not options.visible(flow.name):
             catalog.hidden.append(flow.name)
@@ -253,17 +272,21 @@ def collect(workspace: Path, registry: Registry, options: ServerOptions | None =
             catalog.hidden.append(name)
             continue
         if name in catalog.items:
-            catalog.notes.append(f"Narzędzie {name} jest ukryte, bo przepływ ma tę samą nazwę.")
+            catalog.notes.append(
+                tr("Narzędzie {name} jest ukryte, bo przepływ ma tę samą nazwę.").format(name=name)
+            )
             continue
         try:
             schema = entry.args_schema()
         except Exception as exc:
-            catalog.notes.append(f"Narzędzie {name} pominięte: zły schemat ({exc}).")
+            catalog.notes.append(
+                tr("Narzędzie {name} pominięte: zły schemat ({exc}).").format(name=name, exc=exc)
+            )
             continue
         catalog.items[name] = Exposed(
             name=name,
             kind="tool",
-            description=entry.description or f"Narzędzie {name}.",
+            description=entry.description or tr("Narzędzie {name}.").format(name=name),
             input_schema=_clean_schema(schema),
             scope=entry.scope,
             source=entry.source,
@@ -294,7 +317,7 @@ class CallOutcome:
 
 def _output_text(value: Any) -> str:
     if value is None:
-        return "(przepływ nie zwrócił wyniku)"
+        return tr("(przepływ nie zwrócił wyniku)")
     if isinstance(value, str):
         return value
     return json.dumps(value, ensure_ascii=False, indent=2, default=str)
@@ -338,8 +361,12 @@ class Executor:
 
         item = self.catalog.items.get(name)
         if item is None:
-            known = ", ".join(sorted(self.catalog.items)) or "(brak)"
-            return CallOutcome(False, f"Nie ma narzędzia {name!r}. Dostępne: {known}.", {})
+            known = ", ".join(sorted(self.catalog.items)) or tr("(brak)")
+            return CallOutcome(
+                False,
+                tr("Nie ma narzędzia {name!r}. Dostępne: {known}.").format(name=name, known=known),
+                {},
+            )
         engine = FlowEngine(
             workspace=self.workspace,
             settings=self.settings,
@@ -356,9 +383,9 @@ class Executor:
             else:
                 result = engine.run_tool(item.name, args)
         except DiyError as exc:
-            text = f"Błąd: {exc.message}"
+            text = tr("Błąd: {message}").format(message=exc.message)
             if exc.hint:
-                text += f"\nPodpowiedź: {exc.hint}"
+                text += tr("\nPodpowiedź: {hint}").format(hint=exc.hint)
             return CallOutcome(False, text, {"ok": False, "exit_code": exc.exit_code})
         data = {
             "ok": result.ok,
@@ -369,11 +396,15 @@ class Executor:
         }
         if result.ok:
             return CallOutcome(True, _output_text(result.output), data)
-        lines = [f"Błąd (kod {result.exit_code}): {result.error}"]
+        lines = [
+            tr("Błąd (kod {exit_code}): {error}").format(
+                exit_code=result.exit_code, error=result.error
+            )
+        ]
         if result.hint:
-            lines.append(f"Podpowiedź: {result.hint}")
+            lines.append(tr("Podpowiedź: {hint}").format(hint=result.hint))
         if result.log_dir is not None:
-            lines.append(f"Log przebiegu: {result.log_dir}")
+            lines.append(tr("Log przebiegu: {log_dir}").format(log_dir=result.log_dir))
         return CallOutcome(False, "\n".join(lines), data)
 
 
@@ -381,24 +412,28 @@ def event_text(event: FlowEvent) -> str | None:
     """Krótki opis zdarzenia przebiegu jako komunikat postępu (F-65)."""
     kind = event.kind
     if kind == "start":
-        return f"Start: {event.text}"
+        return tr("Start: {text}").format(text=event.text)
     if kind == "step":
-        return f"Krok {event.step}: {event.text}"
+        return tr("Krok {step}: {text}").format(step=event.step, text=event.text)
     if kind == "done":
-        return f"Gotowe: {event.step}"
+        return tr("Gotowe: {step}").format(step=event.step)
     if kind == "skip":
-        return f"Pominięty: {event.step}"
+        return tr("Pominięty: {step}").format(step=event.step)
     if kind == "retry":
-        return f"Ponowienie {event.step} ({event.data.get('attempt')}/{event.data.get('of')})"
+        return tr("Ponowienie {step} ({get}/{get2})").format(
+            step=event.step, get=event.data.get("attempt"), get2=event.data.get("of")
+        )
     if kind == "fail":
-        return f"Błąd w kroku {event.step}"
+        return tr("Błąd w kroku {step}").format(step=event.step)
     if kind == "tool_call":
         return f"{event.step}: {event.text}"
     if kind == "note":
         return event.text
     if kind == "end":
         # Klient (np. VS Code) pokazuje ostatni komunikat jako tytuł wywołania.
-        return "Gotowe" if event.text == "ok" else f"Zakończono: {event.text}"
+        return (
+            tr("Gotowe") if event.text == "ok" else tr("Zakończono: {text}").format(text=event.text)
+        )
     return None
 
 
@@ -410,16 +445,16 @@ ProgressSink = Callable[[float, str], None]
 def approval_request(item: Exposed, step: str, calls: Iterable[Any]) -> tuple[str, dict[str, Any]]:
     """Treść i schemat pytania o zgodę (elicitation)."""
     listed = "\n".join(f"- {format_call(c.name, c.args)}" for c in calls)
-    message = (
-        f"{item.title}, krok {step}, chce wykonać operację, na którą plik przepływu "
-        f"nie daje zgody:\n{listed}\nZatwierdzić?"
-    )
+    message = tr(
+        "{title}, krok {step}, chce wykonać operację, na którą plik "
+        "przepływu nie daje zgody:\n{listed}\nZatwierdzić?"
+    ).format(title=item.title, step=step, listed=listed)
     schema = {
         "type": "object",
         "properties": {
             APPROVE_FIELD: {
                 "type": "boolean",
-                "title": "Zatwierdzam tę operację",
+                "title": tr("Zatwierdzam tę operację"),
                 "default": True,
             }
         },
@@ -572,7 +607,10 @@ class BearerAuth:
             await self.app(scope, receive, send)
             return
         body = json.dumps(
-            {"error": "unauthorized", "message": "Brak albo zły token (Authorization: Bearer)."},
+            {
+                "error": "unauthorized",
+                "message": tr("Brak albo zły token (Authorization: Bearer)."),
+            },
             ensure_ascii=False,
         ).encode()
         await send(

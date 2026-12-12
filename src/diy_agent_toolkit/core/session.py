@@ -27,6 +27,7 @@ from diy_agent_toolkit.core.factory import build_agent
 from diy_agent_toolkit.core.runner import ToolCall
 from diy_agent_toolkit.core.security import SHELL_TOOL
 from diy_agent_toolkit.core.threads import ThreadInfo, ThreadStore, new_thread_id
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.registry import Registry
@@ -119,7 +120,11 @@ def subagent_preview(call: ToolCall, limit: int = 80) -> str | None:
     what = " ".join(str(call.args.get("description") or "").split())
     if len(what) > limit:
         what = what[: limit - 1] + "…"
-    return f"podagent {who}: {what}" if what else f"podagent {who}"
+    return (
+        tr("podagent {who}: {what}").format(who=who, what=what)
+        if what
+        else tr("podagent {who}").format(who=who)
+    )
 
 
 # --- zatwierdzanie -------------------------------------------------------------------
@@ -142,13 +147,13 @@ class ApprovalRequest:
 
     def summary(self) -> str:
         labels = {
-            "write_file": "Zapis pliku",
-            "edit_file": "Zmiana pliku",
-            "delete": "Usunięcie",
-            "execute": "Komenda",
-            SHELL_TOOL: "Komenda",
+            "write_file": tr("Zapis pliku"),
+            "edit_file": tr("Zmiana pliku"),
+            "delete": tr("Usunięcie"),
+            "execute": tr("Komenda"),
+            SHELL_TOOL: tr("Komenda"),
         }
-        label = labels.get(self.name, f"Narzędzie {self.name}")
+        label = labels.get(self.name, tr("Narzędzie {name}").format(name=self.name))
         if self.name in ("execute", SHELL_TOOL):
             return f"{label}: {self.args.get('command', '')}"
         return f"{label}: {self.path}" if self.path else ToolCall(self.name, self.args).preview()
@@ -199,7 +204,10 @@ def _unified(old: str, new: str, name: str) -> str:
     )
     if len(lines) > MAX_DIFF_LINES:
         hidden = len(lines) - MAX_DIFF_LINES
-        lines = [*lines[:MAX_DIFF_LINES], f"… (ukryto {hidden} linii diffu)\n"]
+        lines = [
+            *lines[:MAX_DIFF_LINES],
+            tr("… (ukryto {hidden} linii diffu)\n").format(hidden=hidden),
+        ]
     return "".join(line if line.endswith("\n") else line + "\n" for line in lines)
 
 
@@ -244,7 +252,7 @@ def _cancel_handler(flag: threading.Event) -> Any:
 
         def on_llm_new_token(self, *args: Any, **kwargs: Any) -> None:
             if flag.is_set():
-                raise Cancelled("Przerwano odpowiedź.")
+                raise Cancelled(tr("Przerwano odpowiedź."))
 
     _quiet_cancel_warnings()
     return DiyCancelHandler()
@@ -458,8 +466,10 @@ class ChatSession:
                     converted.append(
                         {
                             "type": "reject",
-                            "message": "Użytkownik nie zgodził się na tę operację. "
-                            "Nie ponawiaj jej bez pytania; zapytaj, co zrobić inaczej.",
+                            "message": tr(
+                                "Użytkownik nie zgodził się na tę operację. Nie ponawiaj jej bez "
+                                "pytania; zapytaj, co zrobić inaczej."
+                            ),
                         }
                     )
             payload[interrupt_id] = {"decisions": converted}

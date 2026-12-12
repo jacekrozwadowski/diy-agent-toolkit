@@ -1,0 +1,32 @@
+"""Python flow: $name.
+
+Run:    diy run $path --input topic="cat"
+Check:  diy flow show $path
+
+The function parameters are the flow's input parameters (types and defaults from the signature).
+Steps through ctx (saved in the run log, diy flow runs):
+  ctx.tool("name", arg=...)          a tool from the registry, without a model
+  ctx.agent("task", agent=...)       a task for an agent
+  ctx.step("name", function, ...)    any function as a step
+"""
+
+from typing import Annotated
+
+from diy_agent_toolkit import flow
+
+
+@flow(approve=["write_file"])
+def $func(
+    topic: Annotated[str, "What the note should be about"],
+    sentences: int = 3,
+    *,
+    ctx,
+) -> str:
+    """Writes a short note and saves it to a file."""
+    text = ctx.agent(f"Write {sentences} sentences about: {topic}. Answer with the text only.", retry=1)
+    if not text.strip():
+        return "The agent returned no text."
+    path = ctx.agent(
+        f"Save the text below to the file notes/{topic}.md and answer with the path only.\n{text}"
+    )
+    return path

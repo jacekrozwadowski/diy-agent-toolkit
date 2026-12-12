@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 SERVICE = "diy-agent-toolkit"
 INDEX_FILE = "keyring.json"
@@ -31,7 +32,7 @@ DISABLE_ENV = "DIY_KEYRING"
 KEYRING = "keyring"
 ENV = "env"
 STORES = (KEYRING, ENV)
-INSTALL_HINT = 'Zainstaluj: pip install "diy-agent-toolkit[keyring]"'
+INSTALL_HINT = tr('Zainstaluj: pip install "diy-agent-toolkit[keyring]"')
 
 # Zmienne wczytane z magazynu w tym procesie (dla `diy doctor` i `diy keys`).
 _loaded: set[str] = set()
@@ -59,8 +60,8 @@ def disabled() -> bool:
 def _backend_name(backend: Any) -> str:
     cls = type(backend)
     known = {
-        "WinVaultKeyring": "Menedżer poświadczeń Windows",
-        "Keyring": "Pęk kluczy macOS" if cls.__module__.endswith("macOS") else "",
+        "WinVaultKeyring": tr("Menedżer poświadczeń Windows"),
+        "Keyring": tr("Pęk kluczy macOS") if cls.__module__.endswith("macOS") else "",
         "SecretServiceKeyring": "Secret Service",
         "KWallet": "KWallet",
         "KWallet5": "KWallet",
@@ -74,7 +75,7 @@ def _backend_name(backend: Any) -> str:
 def _backend() -> Any:
     """Aktywny backend ``keyring`` albo wyjątek ConfigError z wyjaśnieniem."""
     if not installed():
-        raise ConfigError("Brak biblioteki keyring (magazyn haseł).", hint=INSTALL_HINT)
+        raise ConfigError(tr("Brak biblioteki keyring (magazyn haseł)."), hint=INSTALL_HINT)
     import keyring
     from keyring.backends import fail
 
@@ -82,10 +83,13 @@ def _backend() -> Any:
     priority = getattr(backend, "priority", 1)
     if isinstance(backend, fail.Keyring) or (isinstance(priority, (int, float)) and priority <= 0):
         raise ConfigError(
-            "Systemowy magazyn haseł jest niedostępny.",
+            tr("Systemowy magazyn haseł jest niedostępny."),
             hint=(
-                "W Linuksie potrzebna jest usługa Secret Service (np. GNOME Keyring, KWallet) "
-                "i sesja D-Bus. Bez niej zapisuj klucze w ~/.diy/.env (--store env)."
+                tr(
+                    "W Linuksie potrzebna jest usługa Secret Service (np. GNOME "
+                    "Keyring, KWallet) i sesja D-Bus. Bez niej zapisuj klucze w "
+                    "~/.diy/.env (--store env)."
+                )
             ),
         )
     return backend
@@ -93,13 +97,13 @@ def _backend() -> Any:
 
 def status() -> Status:
     if not installed():
-        return Status(False, "nie zainstalowany", installed=False)
+        return Status(False, tr("nie zainstalowany"), installed=False)
     try:
         backend = _backend()
     except ConfigError as exc:
         return Status(False, exc.message.rstrip("."))
     except Exception as exc:  # pragma: no cover - zależy od systemu
-        return Status(False, f"błąd: {exc}")
+        return Status(False, tr("błąd: {exc}").format(exc=exc))
     return Status(True, _backend_name(backend))
 
 
@@ -149,7 +153,9 @@ def get(name: str) -> str | None:
     try:
         value = backend.get_password(SERVICE, name)
     except Exception as exc:
-        raise ConfigError(f"Nie udało się odczytać {name} z magazynu haseł: {exc}") from None
+        raise ConfigError(
+            tr("Nie udało się odczytać {name} z magazynu haseł: {exc}").format(name=name, exc=exc)
+        ) from None
     return value or None
 
 
@@ -160,8 +166,8 @@ def set_value(name: str, value: str) -> None:
         backend.set_password(SERVICE, name, value)
     except Exception as exc:
         raise ConfigError(
-            f"Nie udało się zapisać {name} w magazynie haseł: {exc}",
-            hint="Zapisz klucz w ~/.diy/.env (--store env).",
+            tr("Nie udało się zapisać {name} w magazynie haseł: {exc}").format(name=name, exc=exc),
+            hint=tr("Zapisz klucz w ~/.diy/.env (--store env)."),
         ) from None
     _save_names({*names(), name})
 
@@ -182,7 +188,9 @@ def delete(name: str) -> bool:
                 backend.delete_password(SERVICE, name)
                 found = True
         except Exception as exc:
-            raise ConfigError(f"Nie udało się usunąć {name} z magazynu haseł: {exc}") from None
+            raise ConfigError(
+                tr("Nie udało się usunąć {name} z magazynu haseł: {exc}").format(name=name, exc=exc)
+            ) from None
     if name in known:
         _save_names(known - {name})
         found = True
@@ -221,19 +229,22 @@ def problem() -> str | None:
     if _problem:
         return _problem
     if disabled() and names():
-        return f"odczyt z magazynu haseł wyłączony ({DISABLE_ENV}=0)"
+        return tr("odczyt z magazynu haseł wyłączony ({DISABLE_ENV}=0)").format(
+            DISABLE_ENV=DISABLE_ENV
+        )
     return None
 
 
 def missing_hint(env: str) -> str:
     """Dopisek do komunikatu o brakującym kluczu, gdy ten jest w magazynie."""
     if env in names():
-        reason = problem() or "magazyn nie zwrócił wartości"
-        return (
-            f" Klucz {env} jest zapisany w magazynie haseł, ale nie udało się go odczytać "
-            f"({reason}). Cron i Harmonogram zadań często nie mają dostępu do magazynu: "
-            f"przenieś klucz do pliku poleceniem `diy keys move {env} --to env`."
-        )
+        reason = problem() or tr("magazyn nie zwrócił wartości")
+        return tr(
+            " Klucz {env} jest zapisany w magazynie haseł, ale nie udało się "
+            "go odczytać ({reason}). Cron i Harmonogram zadań często nie mają "
+            "dostępu do magazynu: przenieś klucz do pliku poleceniem `diy keys "
+            "move {env} --to env`."
+        ).format(env=env, reason=reason)
     return ""
 
 
@@ -251,11 +262,14 @@ def store_secret(name: str, value: str, store: str) -> str:
     from diy_agent_toolkit.core import config
 
     if store not in STORES:
-        raise ConfigError(f"Nieznane miejsce zapisu {store!r}.", hint="Dozwolone: keyring, env.")
+        raise ConfigError(
+            tr("Nieznane miejsce zapisu {store!r}.").format(store=store),
+            hint=tr("Dozwolone: keyring, env."),
+        )
     if store == KEYRING:
         set_value(name, value)
         config.remove_env_value(name)
-        where = f"magazynie haseł ({status().detail})"
+        where = tr("magazynie haseł ({detail})").format(detail=status().detail)
     else:
         where = str(config.save_env_value(name, value))
         if name in names():
@@ -268,5 +282,5 @@ def store_label(store: str) -> str:
     from diy_agent_toolkit.core import config
 
     if store == KEYRING:
-        return "magazyn haseł"
+        return tr("magazyn haseł")
     return str(config.diy_home() / config.ENV_FILE)

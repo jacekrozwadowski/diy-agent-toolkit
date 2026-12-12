@@ -10,6 +10,7 @@ import typer
 
 from diy_agent_toolkit.cli._common import guarded
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 MARKS = {"ok": "✓", "warn": "!", "error": "✗", "info": "·"}
 STYLES = {"ok": "green", "warn": "yellow", "error": "bold red", "info": "dim"}
@@ -22,22 +23,22 @@ def doctor(
         typer.Option(
             "--profile",
             "-p",
-            help="Sprawdź ten profil (można podać kilka razy; domyślnie profil domyślny).",
+            help=tr("Sprawdź ten profil (można podać kilka razy; domyślnie profil domyślny)."),
         ),
     ] = None,
     all_profiles: Annotated[
-        bool, typer.Option("--all", "-a", help="Sprawdź wszystkie profile z konfiguracji.")
+        bool, typer.Option("--all", "-a", help=tr("Sprawdź wszystkie profile z konfiguracji."))
     ] = False,
     offline: Annotated[
         bool,
         typer.Option(
-            "--offline", help="Bez połączeń sieciowych (bez testu modelu i serwerów MCP)."
+            "--offline", help=tr("Bez połączeń sieciowych (bez testu modelu i serwerów MCP).")
         ),
     ] = False,
-    as_json: Annotated[bool, typer.Option("--json", help="Wynik jako JSON.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON."))] = False,
     workspace_opt: Annotated[
         Path | None,
-        typer.Option("--workspace", "-C", help="Katalog projektu (domyślnie bieżący)."),
+        typer.Option("--workspace", "-C", help=tr("Katalog projektu (domyślnie bieżący).")),
     ] = None,
 ) -> int:
     """Sprawdza Pythona, zależności, konfigurację, klucze, sieć i połączenie z modelem."""
@@ -48,10 +49,12 @@ def doctor(
 
     workspace = (workspace_opt or Path.cwd()).resolve()
     if not workspace.is_dir():
-        raise ConfigError(f"Katalog roboczy {workspace} nie istnieje.")
+        raise ConfigError(
+            tr("Katalog roboczy {workspace} nie istnieje.").format(workspace=workspace)
+        )
     console = Console(highlight=False, soft_wrap=True)
     if not as_json and not offline:
-        console.print("[dim]Sprawdzam (test modelu może potrwać kilka sekund)...[/dim]")
+        console.print(tr("[dim]Sprawdzam (test modelu może potrwać kilka sekund)...[/dim]"))
     report = doc.run(workspace, profiles=profile or (), all_profiles=all_profiles, offline=offline)
     if as_json:
         typer.echo(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
@@ -72,11 +75,15 @@ def doctor(
     console.print()
     if errors:
         console.print(
-            f"[bold red]Błędy: {errors}[/bold red], ostrzeżenia: {warnings}. "
-            "Popraw błędy według podpowiedzi (→) i uruchom diy doctor ponownie."
+            tr(
+                "[bold red]Błędy: {errors}[/bold red], ostrzeżenia: {warnings}. "
+                "Popraw błędy według podpowiedzi (→) i uruchom diy doctor ponownie."
+            ).format(errors=errors, warnings=warnings)
         )
     elif warnings:
-        console.print(f"[yellow]Działa, ale są ostrzeżenia: {warnings}.[/yellow]")
+        console.print(
+            tr("[yellow]Działa, ale są ostrzeżenia: {warnings}.[/yellow]").format(warnings=warnings)
+        )
     else:
-        console.print("[green]Wszystko w porządku.[/green]")
+        console.print(tr("[green]Wszystko w porządku.[/green]"))
     return report.exit_code

@@ -19,6 +19,7 @@ import typer
 from diy_agent_toolkit import COMMAND_NAME
 from diy_agent_toolkit.cli._common import eprint, guarded, load_cli_registry, registry_notes
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.flow_runner import FlowEvent, FlowRun
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
     from diy_agent_toolkit.core.registry import Registry
 
 app = typer.Typer(
-    help="Przepływy (automatyzacje): uruchamianie, sprawdzanie, historia, harmonogram.",
+    help=tr("Przepływy (automatyzacje): uruchamianie, sprawdzanie, historia, harmonogram."),
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
@@ -34,39 +35,46 @@ app = typer.Typer(
 FlowArg = Annotated[
     str,
     typer.Argument(
-        metavar="PRZEPŁYW",
-        help="Plik .yaml/.py (plik.py:nazwa) albo nazwa przepływu z .diy/flows/.",
+        metavar=tr("PRZEPŁYW"),
+        help=tr("Plik .yaml/.py (plik.py:nazwa) albo nazwa przepływu z .diy/flows/."),
         show_default=False,
     ),
 ]
 WorkspaceOpt = Annotated[
     Path | None,
-    typer.Option("--workspace", "-C", help="Katalog roboczy (domyślnie bieżący)."),
+    typer.Option("--workspace", "-C", help=tr("Katalog roboczy (domyślnie bieżący).")),
 ]
 InputOpt = Annotated[
     list[str] | None,
     typer.Option(
-        "--input", "-i", metavar="KLUCZ=WARTOŚĆ", help="Parametr wejściowy (można powtarzać)."
+        "--input",
+        "-i",
+        metavar=tr("KLUCZ=WARTOŚĆ"),
+        help=tr("Parametr wejściowy (można powtarzać)."),
     ),
 ]
 InputFileOpt = Annotated[
     Path | None,
-    typer.Option("--input-file", metavar="PLIK.json", help="Parametry z pliku JSON (obiekt)."),
+    typer.Option(
+        "--input-file", metavar=tr("PLIK.json"), help=tr("Parametry z pliku JSON (obiekt).")
+    ),
 ]
 
 STATUS_LABELS = {
     "ok": "ok",
-    "error": "błąd",
-    "approval": "brak zgody",
-    "cancelled": "przerwany",
-    "running": "w toku",
+    "error": tr("błąd"),
+    "approval": tr("brak zgody"),
+    "cancelled": tr("przerwany"),
+    "running": tr("w toku"),
 }
 
 
 def _workspace(path: Path | None) -> Path:
     workspace = (path or Path.cwd()).resolve()
     if not workspace.is_dir():
-        raise ConfigError(f"Katalog roboczy {workspace} nie istnieje.")
+        raise ConfigError(
+            tr("Katalog roboczy {workspace} nie istnieje.").format(workspace=workspace)
+        )
     return workspace
 
 
@@ -80,18 +88,33 @@ def parse_inputs(pairs: Sequence[str] | None, input_file: Path | None) -> dict[s
             try:
                 text = input_file.read_text(encoding="utf-8-sig")
             except OSError as exc:
-                raise ConfigError(f"Nie da się odczytać {input_file}: {exc.strerror}.") from None
+                raise ConfigError(
+                    tr("Nie da się odczytać {input_file}: {strerror}.").format(
+                        input_file=input_file, strerror=exc.strerror
+                    )
+                ) from None
         try:
             data = json.loads(text)
         except ValueError as exc:
-            raise ConfigError(f"Plik {input_file} nie jest poprawnym JSON-em: {exc}.") from None
+            raise ConfigError(
+                tr("Plik {input_file} nie jest poprawnym JSON-em: {exc}.").format(
+                    input_file=input_file, exc=exc
+                )
+            ) from None
         if not isinstance(data, dict):
-            raise ConfigError(f'Plik {input_file} musi zawierać obiekt JSON {{"klucz": ...}}.')
+            raise ConfigError(
+                tr('Plik {input_file} musi zawierać obiekt JSON {{"klucz": ...}}.').format(
+                    input_file=input_file
+                )
+            )
         values.update(data)
     for pair in pairs or []:
         key, sep, value = pair.partition("=")
         if not sep or not key.strip():
-            raise ConfigError(f"Zły parametr {pair!r}.", hint="Użyj postaci --input klucz=wartość.")
+            raise ConfigError(
+                tr("Zły parametr {pair!r}.").format(pair=pair),
+                hint=tr("Użyj postaci --input klucz=wartość."),
+            )
         values[key.strip()] = value
     return values
 
@@ -113,7 +136,11 @@ def _registry(workspace: Path) -> Registry:
 def _show_event(event: FlowEvent) -> None:
     kind = event.kind
     if kind == "start":
-        eprint(f"Przepływ {event.text} · przebieg {event.data.get('run_id')}")
+        eprint(
+            tr("Przepływ {text} · przebieg {get}").format(
+                text=event.text, get=event.data.get("run_id")
+            )
+        )
     elif kind == "step":
         eprint(f"▶ {event.text}")
     elif kind == "done":
@@ -121,17 +148,22 @@ def _show_event(event: FlowEvent) -> None:
         took = f" ({duration:.1f} s)" if isinstance(duration, (int, float)) else ""
         eprint(f"  ✓ {event.step}{took}: {event.text}")
     elif kind == "skip":
-        eprint(f"  ↷ {event.step} pominięty ({event.text})")
+        eprint(tr("  ↷ {step} pominięty ({text})").format(step=event.step, text=event.text))
     elif kind == "retry":
         eprint(
-            f"  ↻ {event.step}: {event.text}; próba {event.data.get('attempt')}/"
-            f"{event.data.get('of')} za {event.data.get('delay', 0):.0f} s"
+            tr("  ↻ {step}: {text}; próba {get}/{get2} za {get3:.0f} s").format(
+                step=event.step,
+                text=event.text,
+                get=event.data.get("attempt"),
+                get2=event.data.get("of"),
+                get3=event.data.get("delay", 0),
+            )
         )
     elif kind == "fail":
-        text = event.text.removeprefix(f"Krok {event.step}: ")
+        text = event.text.removeprefix(tr("Krok {step}: ").format(step=event.step))
         eprint(f"  ✗ {event.step}: {text}")
     elif kind == "continue":
-        eprint(f"  → {event.step}: błąd pominięty (on_error: continue)")
+        eprint(tr("  → {step}: błąd pominięty (on_error: continue)").format(step=event.step))
     elif kind == "tool_call":
         eprint(f"    → {event.text}")
     elif kind == "note":
@@ -193,14 +225,14 @@ def run_flow_cli(
 
 
 def _report_failure(result: FlowRun) -> None:
-    eprint(f"Błąd: {result.error}")
+    eprint(tr("Błąd: {error}").format(error=result.error))
     if result.hint:
-        eprint(f"Podpowiedź: {result.hint}")
+        eprint(tr("Podpowiedź: {hint}").format(hint=result.hint))
     if result.log_dir is not None:
-        eprint(f"Log przebiegu: {result.log_dir}")
+        eprint(tr("Log przebiegu: {log_dir}").format(log_dir=result.log_dir))
 
 
-@app.command("run", help="Uruchom przepływ bez człowieka (to samo co diy run plik.yaml).")
+@app.command("run", help=tr("Uruchom przepływ bez człowieka (to samo co diy run plik.yaml)."))
 @guarded
 def run(
     ref: FlowArg,
@@ -208,13 +240,15 @@ def run(
     input_file: InputFileOpt = None,
     workspace_opt: WorkspaceOpt = None,
     profile_name: Annotated[
-        str | None, typer.Option("--profile", "-p", help="Profil modelu dla kroków agent.")
+        str | None, typer.Option("--profile", "-p", help=tr("Profil modelu dla kroków agent."))
     ] = None,
     model_name: Annotated[
-        str | None, typer.Option("--model", "-m", help="Model dla kroków agent.")
+        str | None, typer.Option("--model", "-m", help=tr("Model dla kroków agent."))
     ] = None,
-    as_json: Annotated[bool, typer.Option("--json", help="Wynik i kroki jako JSON.")] = False,
-    quiet: Annotated[bool, typer.Option("--quiet", "-q", help="Bez postępu na stderr.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik i kroki jako JSON."))] = False,
+    quiet: Annotated[
+        bool, typer.Option("--quiet", "-q", help=tr("Bez postępu na stderr."))
+    ] = False,
 ) -> int:
     return run_flow_cli(
         ref,
@@ -228,14 +262,16 @@ def run(
     )
 
 
-@app.command("validate", help="Sprawdź przepływ bez uruchamiania: składnia, narzędzia, odwołania.")
+@app.command(
+    "validate", help=tr("Sprawdź przepływ bez uruchamiania: składnia, narzędzia, odwołania.")
+)
 @guarded
 def validate(
     ref: FlowArg,
     workspace_opt: WorkspaceOpt = None,
     no_tools: Annotated[
         bool,
-        typer.Option("--no-tools", help="Nie wczytuj narzędzi (sprawdź tylko plik)."),
+        typer.Option("--no-tools", help=tr("Nie wczytuj narzędzi (sprawdź tylko plik).")),
     ] = False,
 ) -> int:
     from diy_agent_toolkit.core.flows import validate as check
@@ -248,26 +284,35 @@ def validate(
             eprint(note)
     report = check(flow, registry)
     for warning in report.warnings:
-        print(f"Uwaga: {warning}")
+        print(tr("Uwaga: {warning}").format(warning=warning))
     if not report.ok:
         for error in report.errors:
-            print(f"Błąd: {error}")
-        print(f"Przepływ {flow.name}: {len(report.errors)} błędów.")
+            print(tr("Błąd: {error}").format(error=error))
+        print(
+            tr("Przepływ {name}: {errors} błędów.").format(
+                name=flow.name, errors=len(report.errors)
+            )
+        )
         return 2
-    steps = f"liczba kroków: {len(flow.steps)}" if flow.func is None else "funkcja @flow"
+    steps = (
+        tr("liczba kroków: {steps}").format(steps=len(flow.steps))
+        if flow.func is None
+        else "funkcja @flow"
+    )
     print(
-        f"Przepływ {flow.name} jest poprawny ({steps}, parametry: "
-        f"{', '.join(flow.inputs) or 'brak'})."
+        tr("Przepływ {name} jest poprawny ({steps}, parametry: {x}).").format(
+            name=flow.name, steps=steps, x=", ".join(flow.inputs) or tr("brak")
+        )
     )
     return 0
 
 
-@app.command("show", help="Opis przepływu: parametry wejściowe, kroki i schemat JSON.")
+@app.command("show", help=tr("Opis przepływu: parametry wejściowe, kroki i schemat JSON."))
 @guarded
 def show(
     ref: FlowArg,
     workspace_opt: WorkspaceOpt = None,
-    as_json: Annotated[bool, typer.Option("--json", help="Jako JSON.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Jako JSON."))] = False,
 ) -> int:
     workspace = _workspace(workspace_opt)
     flow = _load_flow(ref, workspace)
@@ -286,15 +331,19 @@ def show(
     print(f"{flow.name} ({flow.kind}, {flow.path})")
     if flow.description:
         print(f"  {flow.description}")
-    print("Parametry:")
+    print(tr("Parametry:"))
     if not flow.inputs:
-        print("  (brak)")
+        print(tr("  (brak)"))
     for spec in flow.inputs.values():
-        default = "wymagany" if spec.required else f"domyślnie {spec.default!r}"
+        default = (
+            "wymagany"
+            if spec.required
+            else tr("domyślnie {default!r}").format(default=spec.default)
+        )
         desc = f" · {spec.description}" if spec.description else ""
         print(f"  {spec.name}: {spec.type}, {default}{desc}")
     if flow.steps:
-        print("Kroki:")
+        print(tr("Kroki:"))
         for number, step in enumerate(flow.steps, start=1):
             extra = []
             if step.when is not None:
@@ -308,15 +357,15 @@ def show(
             more = f" [{', '.join(extra)}]" if extra else ""
             print(f"  {number}. {step.id}: {step.kind} {step.target}{more}")
     if flow.approve:
-        print(f"Zgody: {', '.join(flow.approve)}")
+        print(tr("Zgody: {x}").format(x=", ".join(flow.approve)))
     return 0
 
 
-@app.command("list", help="Przepływy z .diy/flows/ (projekt) i ~/.diy/flows/ (użytkownik).")
+@app.command("list", help=tr("Przepływy z .diy/flows/ (projekt) i ~/.diy/flows/ (użytkownik)."))
 @guarded
 def list_flows(
     workspace_opt: WorkspaceOpt = None,
-    as_json: Annotated[bool, typer.Option("--json", help="Jako JSON.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Jako JSON."))] = False,
 ) -> int:
     from diy_agent_toolkit.core import registry as reg
     from diy_agent_toolkit.core.flows import discover_flows
@@ -337,17 +386,23 @@ def list_flows(
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
     if not flows:
-        print(f"Brak przepływów. Nowy: {COMMAND_NAME} new flow <nazwa>.")
+        print(
+            tr("Brak przepływów. Nowy: {COMMAND_NAME} new flow <nazwa>.").format(
+                COMMAND_NAME=COMMAND_NAME
+            )
+        )
     else:
         width = max(len(name) for name in flows)
         for ref in sorted(flows.values(), key=lambda f: f.name):
-            text = f"BŁĄD: {ref.error}" if ref.error else ref.description
-            print(f"  {ref.name.ljust(width)}  {ref.scope:<11} {text}")
+            text = tr("BŁĄD: {error}").format(error=ref.error) if ref.error else ref.description
+            print(f"  {ref.name.ljust(width)}  {tr(ref.scope):<11} {text}")
     flows_dir = workspace / ".diy" / "flows"
     if flows_dir.is_dir() and any(flows_dir.iterdir()) and not reg.is_trusted(workspace):
         eprint(
-            "Uwaga: przepływy projektu (.diy/flows/) są ukryte, bo katalog nie jest zaufany. "
-            f"Zaufaj mu: {COMMAND_NAME} tools trust"
+            tr(
+                "Uwaga: przepływy projektu (.diy/flows/) są ukryte, bo katalog nie "
+                "jest zaufany. Zaufaj mu: {COMMAND_NAME} tools trust"
+            ).format(COMMAND_NAME=COMMAND_NAME)
         )
     return 0
 
@@ -360,18 +415,18 @@ def _duration(value: float | None) -> str:
     return f"{int(value // 60)} min {int(value % 60)} s"
 
 
-@app.command("runs", help="Historia przebiegów (log w ~/.diy/runs/) albo szczegóły jednego.")
+@app.command("runs", help=tr("Historia przebiegów (log w ~/.diy/runs/) albo szczegóły jednego."))
 @guarded
 def runs_cmd(
     run_id: Annotated[
         str | None,
-        typer.Argument(help="Id przebiegu (lub jego początek), żeby zobaczyć szczegóły."),
+        typer.Argument(help=tr("Id przebiegu (lub jego początek), żeby zobaczyć szczegóły.")),
     ] = None,
     flow_name: Annotated[
-        str | None, typer.Option("--flow", "-f", help="Tylko przebiegi tego przepływu.")
+        str | None, typer.Option("--flow", "-f", help=tr("Tylko przebiegi tego przepływu."))
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", "-n", help="Ile ostatnich pokazać.")] = 20,
-    as_json: Annotated[bool, typer.Option("--json", help="Jako JSON.")] = False,
+    limit: Annotated[int, typer.Option("--limit", "-n", help=tr("Ile ostatnich pokazać."))] = 20,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Jako JSON."))] = False,
 ) -> int:
     from itertools import islice
 
@@ -405,7 +460,7 @@ def runs_cmd(
         )
         return 0
     if not items:
-        print(f"Brak przebiegów w {runs.runs_dir()}.")
+        print(tr("Brak przebiegów w {runs_dir}.").format(runs_dir=runs.runs_dir()))
         return 0
     width = max(len(r.id) for r in items)
     for info in items:
@@ -413,19 +468,35 @@ def runs_cmd(
         error = info.data.get("error")
         tail = f"  {str(error)[:70]}" if error else ""
         print(f"  {info.id.ljust(width)}  {status:<10} {_duration(info.duration):>9}{tail}")
-    print(f"Szczegóły: {COMMAND_NAME} flow runs <id>. Logi: {runs.runs_dir()}")
+    print(
+        tr("Szczegóły: {COMMAND_NAME} flow runs <id>. Logi: {runs_dir}").format(
+            COMMAND_NAME=COMMAND_NAME, runs_dir=runs.runs_dir()
+        )
+    )
     return 0
 
 
 def _print_run(info: Any) -> None:
     data = info.data
     print(
-        f"Przebieg {info.id}: {data.get('flow')} · {STATUS_LABELS.get(info.status, info.status)}"
-        f" · {_duration(info.duration)}"
+        tr("Przebieg {id}: {get} · {get2} · {duration}").format(
+            id=info.id,
+            get=data.get("flow"),
+            get2=STATUS_LABELS.get(info.status, info.status),
+            duration=_duration(info.duration),
+        )
     )
-    print(f"  Plik: {data.get('file')}")
-    print(f"  Start: {data.get('started')}  Katalog: {data.get('workspace')}")
-    print(f"  Wejście: {json.dumps(data.get('inputs', {}), ensure_ascii=False, default=str)}")
+    print(tr("  Plik: {get}").format(get=data.get("file")))
+    print(
+        tr("  Start: {get}  Katalog: {get2}").format(
+            get=data.get("started"), get2=data.get("workspace")
+        )
+    )
+    print(
+        tr("  Wejście: {dumps}").format(
+            dumps=json.dumps(data.get("inputs", {}), ensure_ascii=False, default=str)
+        )
+    )
     for record in data.get("steps", []):
         took = _duration(record.get("duration_s"))
         print(
@@ -435,16 +506,16 @@ def _print_run(info: Any) -> None:
         for call in record.get("tool_calls", []):
             print(f"      → {call.get('name')}")
         if record.get("error"):
-            print(f"      błąd: {record['error']}")
+            print(tr("      błąd: {error}").format(error=record["error"]))
     if data.get("error"):
-        print(f"  Błąd: {data['error']}")
+        print(tr("  Błąd: {error}").format(error=data["error"]))
     output = data.get("output")
     if output is not None:
         text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
-        print("  Wynik:")
+        print(tr("  Wynik:"))
         for line in str(text).splitlines() or [""]:
             print(f"    {line}")
-    print(f"  Log: {info.path}")
+    print(tr("  Log: {path}").format(path=info.path))
 
 
 # --- harmonogram (F-56) ---
@@ -484,7 +555,10 @@ def _parse_time(value: str) -> tuple[int, int]:
     except ValueError:
         h, m = -1, -1
     if not (0 <= h <= 23 and 0 <= m <= 59):
-        raise ConfigError(f"Zła godzina {value!r}.", hint="Użyj postaci GG:MM, np. --at 07:30.")
+        raise ConfigError(
+            tr("Zła godzina {value!r}.").format(value=value),
+            hint=tr("Użyj postaci GG:MM, np. --at 07:30."),
+        )
     return h, m
 
 
@@ -495,7 +569,9 @@ def _parse_days(value: str) -> list[tuple[str, int]]:
         if not key:
             continue
         if key not in _DAYS:
-            raise ConfigError(f"Nieznany dzień {raw!r}.", hint="Dni: pn,wt,sr,cz,pt,so,nd.")
+            raise ConfigError(
+                tr("Nieznany dzień {raw!r}.").format(raw=raw), hint=tr("Dni: pn,wt,sr,cz,pt,so,nd.")
+            )
         if _DAYS[key] not in days:
             days.append(_DAYS[key])
     return days
@@ -512,7 +588,8 @@ def _parse_every(value: str) -> tuple[int, str]:
     limit = 59 if unit == "m" else 23
     if not 1 <= count <= limit:
         raise ConfigError(
-            f"Zły odstęp {value!r}.", hint="Np. --every 15m (1-59 minut) albo --every 2h (1-23)."
+            tr("Zły odstęp {value!r}.").format(value=value),
+            hint=tr("Np. --every 15m (1-59 minut) albo --every 2h (1-23)."),
         )
     return count, unit
 
@@ -571,7 +648,7 @@ def schedule_lines(
         log = runs.runs_dir() / "cron.log"
         cmd = " ".join(shlex.quote(a) for a in args)
         lines += [
-            "# crontab -e, a potem dodaj linię:",
+            tr("# crontab -e, a potem dodaj linię:"),
             f"{when} cd {shlex.quote(str(workspace))} && {cmd} >> {shlex.quote(str(log))} 2>&1",
         ]
     if system in ("windows", "all"):
@@ -600,45 +677,49 @@ def schedule_lines(
         if lines:
             lines.append("")
         lines += [
-            "# Wiersz poleceń Windows (cmd), Harmonogram zadań:",
+            tr("# Wiersz poleceń Windows (cmd), Harmonogram zadań:"),
             f'schtasks /Create /TN "{task}" /TR "{inner}" {" ".join(sched)} /F',
         ]
         if len(inner) > 261:
             lines.append(
-                "# Uwaga: polecenie w /TR ma ponad 261 znaków; schtasks może je odrzucić. "
-                "Przenieś parametry do pliku i użyj --input-file."
+                tr(
+                    "# Uwaga: polecenie w /TR ma ponad 261 znaków; schtasks może je "
+                    "odrzucić. Przenieś parametry do pliku i użyj --input-file."
+                )
             )
     return lines
 
 
 @app.command(
     "schedule",
-    help="Wypisz wpis crontab albo polecenie schtasks (Windows) uruchamiające przepływ.",
-    epilog="Przykłady: diy flow schedule raport.yaml --at 7:30 --days pn,wt,sr,cz,pt; "
-    "diy flow schedule raport.yaml --every 15m",
+    help=tr("Wypisz wpis crontab albo polecenie schtasks (Windows) uruchamiające przepływ."),
+    epilog=tr(
+        "Przykłady: diy flow schedule raport.yaml --at 7:30 --days "
+        "pn,wt,sr,cz,pt; diy flow schedule raport.yaml --every 15m"
+    ),
 )
 @guarded
 def schedule(
     ref: FlowArg,
-    at: Annotated[str, typer.Option("--at", help="Godzina GG:MM.")] = "07:00",
+    at: Annotated[str, typer.Option("--at", help=tr("Godzina GG:MM."))] = "07:00",
     days: Annotated[
         str | None,
-        typer.Option("--days", help="Dni tygodnia, np. pn,wt,sr,cz,pt (domyślnie codziennie)."),
+        typer.Option("--days", help=tr("Dni tygodnia, np. pn,wt,sr,cz,pt (domyślnie codziennie).")),
     ] = None,
     every: Annotated[
-        str | None, typer.Option("--every", help="Co ile: 15m albo 2h (zamiast --days).")
+        str | None, typer.Option("--every", help=tr("Co ile: 15m albo 2h (zamiast --days)."))
     ] = None,
     inputs: InputOpt = None,
     system: Annotated[
         str,
-        typer.Option("--system", help="cron, windows albo all (domyślnie bieżący system)."),
+        typer.Option("--system", help=tr("cron, windows albo all (domyślnie bieżący system).")),
     ] = "auto",
     workspace_opt: WorkspaceOpt = None,
 ) -> int:
     if system not in ("auto", "cron", "windows", "all"):
-        raise ConfigError("--system musi być cron, windows, all albo auto.")
+        raise ConfigError(tr("--system musi być cron, windows, all albo auto."))
     if days and every:
-        raise ConfigError("Podaj --days albo --every, nie oba naraz.")
+        raise ConfigError(tr("Podaj --days albo --every, nie oba naraz."))
     workspace = _workspace(workspace_opt)
     flow = _load_flow(ref, workspace)
     # Parametry sprawdzamy od razu, żeby harmonogram nie odpalał co dzień błędu.
@@ -648,8 +729,11 @@ def schedule(
     ):
         print(line)
     eprint(
-        f"Wynik każdego przebiegu: {COMMAND_NAME} flow runs. Kod wyjścia ≠ 0 oznacza błąd. "
-        "Klucze API: ~/.diy/.env (cron i Harmonogram nie widzą zmiennych z Twojej sesji, "
-        "a magazyn haseł bywa dla nich niedostępny; sprawdź: diy keys)."
+        tr(
+            "Wynik każdego przebiegu: {COMMAND_NAME} flow runs. Kod wyjścia ≠ "
+            "0 oznacza błąd. Klucze API: ~/.diy/.env (cron i Harmonogram nie "
+            "widzą zmiennych z Twojej sesji, a magazyn haseł bywa dla nich "
+            "niedostępny; sprawdź: diy keys)."
+        ).format(COMMAND_NAME=COMMAND_NAME)
     )
     return 0

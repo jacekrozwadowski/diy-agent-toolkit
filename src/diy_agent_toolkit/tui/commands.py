@@ -7,38 +7,43 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from diy_agent_toolkit.i18n import tr
+
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.session import ChatSession
     from diy_agent_toolkit.core.threads import ThreadInfo
 
 COMMANDS: dict[str, str] = {
-    "/help": "ta pomoc",
-    "/model [nazwa]": "pokaż model albo zmień: nazwa profilu lub modelu",
-    "/tools": "narzędzia agenta (* = wymaga zatwierdzenia)",
-    "/agents": "dostępni agenci",
-    "/cost [reset|all]": "zużycie tokenów i koszt (reset: liczenie od zera, all: od początku)",
-    "/new": "nowa rozmowa",
-    "/resume [id]": "wznów zapisaną rozmowę (bez id: lista)",
-    "/copy [all|kod]": "skopiuj ostatnią odpowiedź (all: całą rozmowę, kod: ostatni blok kodu)",
-    "/clear": "wyczyść ekran (rozmowa zostaje)",
-    "/exit": "zakończ",
+    "/help": tr("ta pomoc"),
+    tr("/model [nazwa]"): tr("pokaż model albo zmień: nazwa profilu lub modelu"),
+    "/tools": tr("narzędzia agenta (* = wymaga zatwierdzenia)"),
+    "/agents": tr("dostępni agenci"),
+    "/cost [reset|all]": tr("zużycie tokenów i koszt (reset: liczenie od zera, all: od początku)"),
+    "/new": tr("nowa rozmowa"),
+    "/resume [id]": tr("wznów zapisaną rozmowę (bez id: lista)"),
+    tr("/copy [all|kod]"): tr(
+        "skopiuj ostatnią odpowiedź (all: całą rozmowę, kod: ostatni blok kodu)"
+    ),
+    "/clear": tr("wyczyść ekran (rozmowa zostaje)"),
+    "/exit": tr("zakończ"),
 }
 
 ALIASES = {"/quit": "/exit", "/q": "/exit", "/h": "/help", "/?": "/help"}
 
-KEYS_TUI = (
-    "Enter wysyła · Shift+Enter, Ctrl+J lub \\ nowa linia · ↑↓ historia · "
-    "Esc przerywa · Ctrl+O kopiuje odpowiedź · Ctrl+D wyjście"
+KEYS_TUI = tr(
+    "Enter wysyła · Shift+Enter, Ctrl+J lub \\ nowa linia · ↑↓ historia "
+    "· Esc przerywa · Ctrl+O kopiuje odpowiedź · Ctrl+D wyjście"
 )
-COPY_HELP_TUI = (
-    "Kopiowanie: zaznacz tekst myszą i naciśnij Ctrl+C. Ctrl+O lub /copy kopiuje ostatnią "
-    "odpowiedź, /copy all całą rozmowę.\n"
-    "Zaznaczanie przez terminal: przytrzymaj Shift i przeciągnij myszą (Windows Terminal: "
-    "potem Ctrl+Shift+C lub Enter)."
+COPY_HELP_TUI = tr(
+    "Kopiowanie: zaznacz tekst myszą i naciśnij Ctrl+C. Ctrl+O lub "
+    "/copy kopiuje ostatnią odpowiedź, /copy all całą "
+    "rozmowę.\nZaznaczanie przez terminal: przytrzymaj Shift i "
+    "przeciągnij myszą (Windows Terminal: potem Ctrl+Shift+C lub "
+    "Enter)."
 )
-KEYS_PLAIN = (
-    "Enter wysyła · \\ na końcu linii: kolejna linia · Ctrl+C przerywa odpowiedź · "
-    "Ctrl+D (Windows: Ctrl+Z, Enter) lub /exit kończy"
+KEYS_PLAIN = tr(
+    "Enter wysyła · \\ na końcu linii: kolejna linia · Ctrl+C przerywa "
+    "odpowiedź · Ctrl+D (Windows: Ctrl+Z, Enter) lub /exit kończy"
 )
 
 
@@ -68,9 +73,11 @@ def help_text(keys: str, extra: str = "") -> str:
     lines += [
         "",
         keys,
-        "@ścieżka dołącza plik do wiadomości (@katalog/ dołącza listę plików), "
-        '@"ścieżka ze spacją" w cudzysłowie.',
-        "Wiadomość zaczynająca się od // wysyła tekst z jednym /.",
+        tr(
+            "@ścieżka dołącza plik do wiadomości (@katalog/ dołącza listę "
+            'plików), @"ścieżka ze spacją" w cudzysłowie.'
+        ),
+        tr("Wiadomość zaczynająca się od // wysyła tekst z jednym /."),
     ]
     if extra:
         lines.append(extra)
@@ -81,26 +88,34 @@ def tools_text(session: ChatSession) -> str:
     names = session.tool_names()
     approval = set(session.approval_tools)
     marked = [f"{n} *" if n in approval else n for n in names]
-    note = "* wymaga zatwierdzenia"
+    note = tr("* wymaga zatwierdzenia")
     if session.always_allowed:
-        note += f"; zatwierdzone na stałe w tej sesji: {', '.join(sorted(session.always_allowed))}"
+        note += tr("; zatwierdzone na stałe w tej sesji: {x}").format(
+            x=", ".join(sorted(session.always_allowed))
+        )
     if session.always_commands:
-        note += f"; komendy zatwierdzone w tej sesji: {', '.join(sorted(session.always_commands))}"
+        note += tr("; komendy zatwierdzone w tej sesji: {x}").format(
+            x=", ".join(sorted(session.always_commands))
+        )
     if session.read_only:
-        note += "; tryb tylko do odczytu"
-    lines = [f"Narzędzia: {', '.join(marked)}", note]
+        note += tr("; tryb tylko do odczytu")
+    lines = [tr("Narzędzia: {x}").format(x=", ".join(marked)), note]
     security = session.settings.security
     if security.shell.enabled:
         allow = ", ".join(security.shell.allow) or "(pusta)"
-        lines.append(f"Powłoka włączona; bez pytania: {allow}")
+        lines.append(tr("Powłoka włączona; bez pytania: {allow}").format(allow=allow))
     for extra in security.dirs:
         mode = "zapis" if extra.write else "odczyt"
-        lines.append(f"Katalog {extra.mount} ({mode}): {extra.path}")
+        lines.append(
+            tr("Katalog {mount} ({mode}): {path}").format(
+                mount=extra.mount, mode=mode, path=extra.path
+            )
+        )
     skills = [s.name for s in session.resolved.skills]
     if skills:
-        lines.append(f"Skille: {', '.join(skills)}")
+        lines.append(tr("Skille: {x}").format(x=", ".join(skills)))
     if session.registry.untrusted:
-        lines.append("Narzędzia projektu nie są wczytane: zaufaj katalogowi (diy tools trust).")
+        lines.append(tr("Narzędzia projektu nie są wczytane: zaufaj katalogowi (diy tools trust)."))
     return "\n".join(lines)
 
 
@@ -111,7 +126,7 @@ def agents_text(session: ChatSession) -> str:
     for name in session.registry.agent_names():
         definition = session.registry.agent(name)
         mark = "●" if name == session.agent_name else " "
-        about = definition.description or "(bez opisu)"
+        about = definition.description or tr("(bez opisu)")
         lines.append(f"{mark} {name}  {about}")
         if definition.subagents:
             # Drzewo podagentów (F-19).
@@ -120,17 +135,16 @@ def agents_text(session: ChatSession) -> str:
             if error:
                 lines.append(f"    ! {error}")
     lines.append("")
-    lines.append("Inny agent: diy chat --agent <nazwa>. Nowy: diy new agent <nazwa>.")
+    lines.append(tr("Inny agent: diy chat --agent <nazwa>. Nowy: diy new agent <nazwa>."))
     return "\n".join(lines)
 
 
 def model_text(session: ChatSession) -> str:
-    profiles = ", ".join(sorted(session.settings.profiles)) or "(brak)"
-    return (
-        f"Profil: {session.profile.name} · model: {session.profile.model}\n"
-        f"Profile: {profiles}\n"
-        "Zmiana: /model <profil> albo /model <nazwa-modelu> (w bieżącym profilu)."
-    )
+    profiles = ", ".join(sorted(session.settings.profiles)) or tr("(brak)")
+    return tr(
+        "Profil: {name} · model: {model}\nProfile: {profiles}\nZmiana: "
+        "/model <profil> albo /model <nazwa-modelu> (w bieżącym profilu)."
+    ).format(name=session.profile.name, model=session.profile.model, profiles=profiles)
 
 
 def cost_text(session: ChatSession, arg: str) -> str:
@@ -144,21 +158,29 @@ def cost_text(session: ChatSession, arg: str) -> str:
     if what == "reset":
         profile = rest.strip() or None
         if profile is not None and profile not in session.settings.profiles:
-            return f"Nie ma profilu {profile!r}. Użycie: /cost reset [profil]"
+            return tr("Nie ma profilu {profile!r}. Użycie: /cost reset [profil]").format(
+                profile=profile
+            )
         store.reset(profile)
-        scope = f"profilu {profile}" if profile else "wszystkich profili"
-        return f"Liczniki {scope} wyzerowane. Historia zostaje (diy cost --all)."
+        scope = (
+            tr("profilu {profile}").format(profile=profile) if profile else tr("wszystkich profili")
+        )
+        return tr("Liczniki {scope} wyzerowane. Historia zostaje (diy cost --all).").format(
+            scope=scope
+        )
     if what not in ("", "all"):
-        return "Użycie: /cost, /cost all albo /cost reset [profil]."
+        return tr("Użycie: /cost, /cost all albo /cost reset [profil].")
     rows = store.totals(all_time=what == "all")
     thread_rows = store.thread_totals(session.thread_id)
     lines = usage.report_lines(rows, prices, thread_rows=thread_rows)
     current = (session.profile.name, session.profile.model)
     if current not in {(r.profile, r.model) for r in rows}:
-        when = "" if what == "all" else " od ostatniego resetu"
+        when = "" if what == "all" else tr(" od ostatniego resetu")
         lines.append(
-            f"Bieżący profil {current[0]} · {current[1]}: brak wywołań{when} "
-            "(pojawi się po pierwszej odpowiedzi modelu)."
+            tr(
+                "Bieżący profil {current} · {current2}: brak wywołań{when} (pojawi "
+                "się po pierwszej odpowiedzi modelu)."
+            ).format(current=current[0], current2=current[1], when=when)
         )
     return "\n".join(lines)
 
@@ -169,12 +191,14 @@ def switch_model(session: ChatSession, arg: str) -> str:
         session.set_profile(session.settings.profiles[arg])
     else:
         session.set_model(arg)
-    return f"Teraz: profil {session.profile.name} · model {session.profile.model}"
+    return tr("Teraz: profil {name} · model {model}").format(
+        name=session.profile.name, model=session.profile.model
+    )
 
 
 def thread_line(index: int, info: ThreadInfo, current: str | None = None) -> str:
     mark = "●" if info.id == current else " "
-    title = info.title or "(bez tytułu)"
+    title = info.title or tr("(bez tytułu)")
     return f"{mark} {index:>2}. {info.id}  {info.when()}  {title}"
 
 
@@ -222,14 +246,14 @@ def transcript(messages: Sequence[Any]) -> str:
     parts: list[str] = []
     for message in messages:
         if isinstance(message, HumanMessage):
-            parts.append(f"## Ty\n\n{strip_attachments(str(message.text)).strip()}")
+            parts.append(tr("## Ty") + f"\n\n{strip_attachments(str(message.text)).strip()}")
         elif isinstance(message, AIMessage):
             lines = []
             if str(message.text).strip():
                 lines.append(str(message.text).strip())
             for call in message.tool_calls:
                 preview = ToolCall(call["name"], dict(call.get("args") or {})).preview()
-                lines.append(f"- narzędzie: `{preview}`")
+                lines.append(tr("- narzędzie: `{preview}`").format(preview=preview))
             if not lines:
                 continue
             body = "\n\n".join(lines)
@@ -246,16 +270,18 @@ def copy_payload(messages: Sequence[Any], arg: str) -> tuple[str | None, str]:
     what = arg.strip().lower()
     if what in ("all", "wszystko", "całość", "calosc"):
         whole = transcript(messages)
-        return (whole or None), ("cała rozmowa" if whole else "Rozmowa jest jeszcze pusta.")
+        return (whole or None), (tr("cała rozmowa") if whole else tr("Rozmowa jest jeszcze pusta."))
     if what in ("kod", "code"):
         code = last_code_block(messages)
-        return code, ("ostatni blok kodu" if code else "W odpowiedziach nie ma bloku kodu.")
+        return code, (tr("ostatni blok kodu") if code else tr("W odpowiedziach nie ma bloku kodu."))
     if what:
-        return None, "Użycie: /copy, /copy all albo /copy kod."
+        return None, tr("Użycie: /copy, /copy all albo /copy kod.")
     text = last_answer(messages)
-    return text, ("ostatnia odpowiedź" if text else "Nie ma jeszcze odpowiedzi agenta.")
+    return text, (tr("ostatnia odpowiedź") if text else tr("Nie ma jeszcze odpowiedzi agenta."))
 
 
 def copied_note(label: str, text: str, system: bool) -> str:
-    where = "do schowka" if system else "przez terminal (OSC 52)"
-    return f"Skopiowano {where}: {label}, znaki: {len(text)}."
+    where = tr("do schowka") if system else tr("przez terminal (OSC 52)")
+    return tr("Skopiowano {where}: {label}, znaki: {text}.").format(
+        where=where, label=label, text=len(text)
+    )

@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 # Narzędzie agenta do komend powłoki (zgoda w przepływie: approve: [shell]).
 SHELL_TOOL = "shell"
@@ -143,7 +144,9 @@ def _str_list(value: Any, where: str, key: str) -> list[str]:
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ConfigError(f"{where}: pole {key} musi być listą napisów.")
+        raise ConfigError(
+            tr("{where}: pole {key} musi być listą napisów.").format(where=where, key=key)
+        )
     return value
 
 
@@ -151,15 +154,17 @@ def _check_keys(data: Mapping[str, Any], allowed: set[str], where: str) -> None:
     unknown = set(data) - allowed
     if unknown:
         raise ConfigError(
-            f"{where}: nieznane pola {', '.join(sorted(unknown))}.",
-            hint=f"Dozwolone pola: {', '.join(sorted(allowed))}.",
+            tr("{where}: nieznane pola {x}.").format(where=where, x=", ".join(sorted(unknown))),
+            hint=tr("Dozwolone pola: {x}.").format(x=", ".join(sorted(allowed))),
         )
 
 
 def _section(data: Mapping[str, Any], name: str, path: Path | None) -> Mapping[str, Any]:
     raw = data.get(name, {})
     if not isinstance(raw, dict):
-        raise ConfigError(f"W pliku {path} sekcja [{name}] ma zły format.")
+        raise ConfigError(
+            tr("W pliku {path} sekcja [{name}] ma zły format.").format(path=path, name=name)
+        )
     return raw
 
 
@@ -180,8 +185,8 @@ def build_dirs(entries: Iterable[tuple[str, bool]]) -> tuple[ExtraDir, ...]:
         path = Path(raw).expanduser().resolve()
         if not path.is_dir():
             raise ConfigError(
-                f"Katalog {raw!r} z ustawień dostępu (F-40) nie istnieje.",
-                hint="Popraw ścieżkę w sekcji [access] albo w opcji --add-dir.",
+                tr("Katalog {raw!r} z ustawień dostępu (F-40) nie istnieje.").format(raw=raw),
+                hint=tr("Popraw ścieżkę w sekcji [access] albo w opcji --add-dir."),
             )
         merged[path] = merged.get(path, False) or write
     used: set[str] = set()
@@ -196,15 +201,23 @@ def security_from_config(
     project_path: Path | None = None,
 ) -> SecuritySettings:
     """Ustawienia bezpieczeństwa z wczytanych plików TOML (użytkownika i projektu)."""
-    where = f"Plik {user_path}" if user_path else "Konfiguracja użytkownika"
+    where = (
+        tr("Plik {user_path}").format(user_path=user_path)
+        if user_path
+        else tr("Konfiguracja użytkownika")
+    )
     shell_raw = _section(user, "shell", user_path)
-    _check_keys(shell_raw, _SHELL_KEYS, f"{where}, sekcja [shell]")
+    _check_keys(shell_raw, _SHELL_KEYS, tr("{where}, sekcja [shell]").format(where=where))
     enabled = shell_raw.get("enabled", False)
     if not isinstance(enabled, bool):
-        raise ConfigError(f"{where}, sekcja [shell]: enabled musi być true albo false.")
+        raise ConfigError(
+            tr("{where}, sekcja [shell]: enabled musi być true albo false.").format(where=where)
+        )
     timeout = shell_raw.get("timeout", DEFAULT_SHELL_TIMEOUT)
     if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-        raise ConfigError(f"{where}, sekcja [shell]: timeout musi być liczbą sekund > 0.")
+        raise ConfigError(
+            tr("{where}, sekcja [shell]: timeout musi być liczbą sekund > 0.").format(where=where)
+        )
     shell = ShellSettings(
         enabled=enabled,
         allow=tuple(_str_list(shell_raw.get("allow", []), where, "allow")),
@@ -212,7 +225,7 @@ def security_from_config(
     )
 
     access = _section(user, "access", user_path)
-    _check_keys(access, _ACCESS_KEYS, f"{where}, sekcja [access]")
+    _check_keys(access, _ACCESS_KEYS, tr("{where}, sekcja [access]").format(where=where))
     dirs = build_dirs(
         [
             *((p, False) for p in _str_list(access.get("read", []), where, "read")),
@@ -221,27 +234,40 @@ def security_from_config(
     )
 
     log = _section(user, "log", user_path)
-    _check_keys(log, _LOG_KEYS, f"{where}, sekcja [log]")
+    _check_keys(log, _LOG_KEYS, tr("{where}, sekcja [log]").format(where=where))
     tool_log = log.get("tools", True)
     if not isinstance(tool_log, bool):
-        raise ConfigError(f"{where}, sekcja [log]: tools musi być true albo false.")
+        raise ConfigError(
+            tr("{where}, sekcja [log]: tools musi być true albo false.").format(where=where)
+        )
 
     if project:
-        pwhere = f"Plik {project_path}" if project_path else "Konfiguracja projektu"
+        pwhere = (
+            tr("Plik {project_path}").format(project_path=project_path)
+            if project_path
+            else tr("Konfiguracja projektu")
+        )
         pshell = _section(project, "shell", project_path)
         if set(pshell) - {"enabled"} or pshell.get("enabled", False) is not False:
             raise ConfigError(
-                f"{pwhere}: projekt może tylko wyłączyć komendy powłoki ([shell] enabled = false).",
-                hint="Komendy i listę dozwolonych włącza się w ~/.diy/config.toml "
-                "albo opcją --shell.",
+                tr(
+                    "{pwhere}: projekt może tylko wyłączyć komendy powłoki ([shell] "
+                    "enabled = false)."
+                ).format(pwhere=pwhere),
+                hint=tr(
+                    "Komendy i listę dozwolonych włącza się w ~/.diy/config.toml albo "
+                    "opcją --shell."
+                ),
             )
         if "enabled" in pshell:
             shell = replace(shell, enabled=False)
         for name in ("access", "log"):
             if name in project:
                 raise ConfigError(
-                    f"{pwhere}: sekcja [{name}] działa tylko w ~/.diy/config.toml.",
-                    hint="Dostęp poza workspace i dziennik ustawia użytkownik, nie projekt.",
+                    tr("{pwhere}: sekcja [{name}] działa tylko w ~/.diy/config.toml.").format(
+                        pwhere=pwhere, name=name
+                    ),
+                    hint=tr("Dostęp poza workspace i dziennik ustawia użytkownik, nie projekt."),
                 )
     return SecuritySettings(shell=shell, dirs=dirs, tool_log=tool_log)
 
@@ -255,23 +281,30 @@ def prompt_note(security: SecuritySettings, *, shell_mode: str) -> str:
         system = platform.system() or "nieznany"
         shell = "cmd.exe" if os.name == "nt" else "sh"
         lines.append(
-            f"Możesz uruchamiać komendy powłoki narzędziem {SHELL_TOOL} (system {system}, powłoka "
-            f"{shell}); katalogiem bieżącym jest workspace. Uruchamiaj jedną komendę naraz."
+            tr(
+                "Możesz uruchamiać komendy powłoki narzędziem {SHELL_TOOL} (system "
+                "{system}, powłoka {shell}); katalogiem bieżącym jest workspace. "
+                "Uruchamiaj jedną komendę naraz."
+            ).format(SHELL_TOOL=SHELL_TOOL, system=system, shell=shell)
         )
         if security.shell.allow and shell_mode != "all":
             lines.append(
-                "Bez pytania działają komendy pasujące do listy: "
+                tr("Bez pytania działają komendy pasujące do listy: ")
                 + ", ".join(security.shell.allow)
                 + "."
             )
         if shell_mode == "allowlist":
-            lines.append("Pracujesz bez człowieka: komendy spoza tej listy zostaną odrzucone.")
+            lines.append(tr("Pracujesz bez człowieka: komendy spoza tej listy zostaną odrzucone."))
     if security.dirs:
-        lines.append("Poza workspace masz dostęp tylko do tych katalogów:")
+        lines.append(tr("Poza workspace masz dostęp tylko do tych katalogów:"))
         for d in security.dirs:
-            mode = "odczyt i zapis" if d.write else "tylko odczyt"
+            mode = tr("odczyt i zapis") if d.write else tr("tylko odczyt")
             lines.append(f"- {d.mount} ({mode}) = {d.path}")
-        lines.append(f"Nie widać ich w ls /, ale ls {EXTRA_ROOT}<nazwa>/ i read_file działają.")
+        lines.append(
+            tr("Nie widać ich w ls /, ale ls {EXTRA_ROOT}<nazwa>/ i read_file działają.").format(
+                EXTRA_ROOT=EXTRA_ROOT
+            )
+        )
     return "\n".join(lines)
 
 

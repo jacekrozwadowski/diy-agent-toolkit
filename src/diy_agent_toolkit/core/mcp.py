@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -91,8 +92,10 @@ def expand_vars(value: str) -> str:
         var = match.group(1)
         if var not in os.environ:
             raise ConfigError(
-                f"Brak zmiennej środowiskowej {var} użytej w konfiguracji MCP.",
-                hint=f"Dopisz {var}=... do ~/.diy/.env albo .env w katalogu projektu.",
+                tr("Brak zmiennej środowiskowej {var} użytej w konfiguracji MCP.").format(var=var),
+                hint=tr("Dopisz {var}=... do ~/.diy/.env albo .env w katalogu projektu.").format(
+                    var=var
+                ),
             )
         return os.environ[var]
 
@@ -101,13 +104,19 @@ def expand_vars(value: str) -> str:
 
 def _str_map(name: str, key: str, value: Any) -> dict[str, str]:
     if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
-        raise ConfigError(f"Serwer MCP {name!r}: pole {key} musi być tabelą tekstów.")
+        raise ConfigError(
+            tr("Serwer MCP {name!r}: pole {key} musi być tabelą tekstów.").format(
+                name=name, key=key
+            )
+        )
     return {str(k): v for k, v in value.items()}
 
 
 def _str_tuple(name: str, key: str, value: Any) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ConfigError(f"Serwer MCP {name!r}: pole {key} musi być listą tekstów.")
+        raise ConfigError(
+            tr("Serwer MCP {name!r}: pole {key} musi być listą tekstów.").format(name=name, key=key)
+        )
     return tuple(value)
 
 
@@ -116,23 +125,31 @@ def server_from_dict(name: str, data: Mapping[str, Any], workspace: Path | None)
     połączeniu, żeby ``diy tools list`` działało bez sekretów."""
     if not _NAME_RE.match(name) or SEPARATOR in name:
         raise ConfigError(
-            f"Serwer MCP {name!r}: nazwa może mieć tylko litery, cyfry, - i pojedyncze _.",
+            tr(
+                "Serwer MCP {name!r}: nazwa może mieć tylko litery, cyfry, - i pojedyncze _."
+            ).format(name=name),
         )
     unknown = set(data) - _KEYS
     if unknown:
         raise ConfigError(
-            f"Serwer MCP {name!r}: nieznane pola {', '.join(sorted(unknown))}.",
-            hint=f"Dozwolone pola: {', '.join(sorted(_KEYS))}.",
+            tr("Serwer MCP {name!r}: nieznane pola {x}.").format(
+                name=name, x=", ".join(sorted(unknown))
+            ),
+            hint=tr("Dozwolone pola: {x}.").format(x=", ".join(sorted(_KEYS))),
         )
     command, url = data.get("command"), data.get("url")
     if bool(command) == bool(url):
         raise ConfigError(
-            f"Serwer MCP {name!r}: podaj command (serwer lokalny) albo url (serwer HTTP).",
+            tr(
+                "Serwer MCP {name!r}: podaj command (serwer lokalny) albo url (serwer HTTP)."
+            ).format(name=name),
         )
     values: dict[str, Any] = {"name": name}
     if command:
         if not isinstance(command, str):
-            raise ConfigError(f"Serwer MCP {name!r}: command musi być tekstem.")
+            raise ConfigError(
+                tr("Serwer MCP {name!r}: command musi być tekstem.").format(name=name)
+            )
         values["command"] = command
         values["args"] = _str_tuple(name, "args", data.get("args", []))
         values["env"] = _str_map(name, "env", data.get("env", {}))
@@ -145,7 +162,9 @@ def server_from_dict(name: str, data: Mapping[str, Any], workspace: Path | None)
     else:
         transport = str(data.get("transport", "http"))
         if transport not in ("http", "sse"):
-            raise ConfigError(f"Serwer MCP {name!r}: transport musi być 'http' albo 'sse'.")
+            raise ConfigError(
+                tr("Serwer MCP {name!r}: transport musi być 'http' albo 'sse'.").format(name=name)
+            )
         values["url"] = str(url)
         values["transport"] = transport
         values["headers"] = _str_map(name, "headers", data.get("headers", {}))
@@ -158,11 +177,15 @@ def server_from_dict(name: str, data: Mapping[str, Any], workspace: Path | None)
         values["tools"] = _str_tuple(name, "tools", data["tools"])
     enabled = data.get("enabled", True)
     if not isinstance(enabled, bool):
-        raise ConfigError(f"Serwer MCP {name!r}: enabled musi być true albo false.")
+        raise ConfigError(
+            tr("Serwer MCP {name!r}: enabled musi być true albo false.").format(name=name)
+        )
     values["enabled"] = enabled
     timeout = data.get("timeout", DEFAULT_TIMEOUT)
     if not isinstance(timeout, int | float) or timeout <= 0:
-        raise ConfigError(f"Serwer MCP {name!r}: timeout musi być liczbą sekund > 0.")
+        raise ConfigError(
+            tr("Serwer MCP {name!r}: timeout musi być liczbą sekund > 0.").format(name=name)
+        )
     values["timeout"] = float(timeout)
     return McpServer(**values)
 
@@ -227,9 +250,9 @@ def _root_message(exc: BaseException) -> str:
         exc = exc.exceptions[0]
     cause = exc.__cause__ or exc.__context__
     if isinstance(exc, TimeoutError | asyncio.TimeoutError):
-        return "brak odpowiedzi serwera w wyznaczonym czasie"
+        return tr("brak odpowiedzi serwera w wyznaczonym czasie")
     if isinstance(exc, FileNotFoundError):
-        return f"nie znaleziono programu ({exc.filename or exc})"
+        return tr("nie znaleziono programu ({x})").format(x=exc.filename or exc)
     text = str(exc).strip() or (str(cause).strip() if cause else "")
     return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
@@ -306,8 +329,8 @@ def fetch_tools(server: McpServer, network: NetworkSettings | None = None) -> li
         import langchain_mcp_adapters  # noqa: F401
     except ImportError:
         raise ConfigError(
-            "Serwery MCP wymagają dodatkowego pakietu langchain-mcp-adapters.",
-            hint=f"Zainstaluj: {INSTALL_HINT}",
+            tr("Serwery MCP wymagają dodatkowego pakietu langchain-mcp-adapters."),
+            hint=tr("Zainstaluj: {INSTALL_HINT}").format(INSTALL_HINT=INSTALL_HINT),
         ) from None
     tools = run_sync(_server_tools(server, network))
     return [wrap_tool(server, t) for t in tools if server.wants(t.name)]
@@ -323,16 +346,25 @@ def load_tools(registry: Registry, network: NetworkSettings | None = None) -> No
         try:
             tools = fetch_tools(server, network)
         except ConfigError as exc:
-            registry.problems.append(f"Serwer MCP {server.name!r}: {exc.message}")
+            registry.problems.append(
+                tr("Serwer MCP {name!r}: {message}").format(name=server.name, message=exc.message)
+            )
             if exc.hint:
                 registry.problems.append(f"  {exc.hint}")
             if "langchain-mcp-adapters" in exc.message:
                 return
             continue
         except Exception as exc:
-            hint = f" (szczegóły: {log_path()})" if server.command else ""
+            hint = (
+                tr(" (szczegóły: {log_path})").format(log_path=log_path()) if server.command else ""
+            )
             registry.problems.append(
-                f"Serwer MCP {server.name!r} ({server.describe()}): {_root_message(exc)}{hint}"
+                tr("Serwer MCP {name!r} ({describe}): {root_message}{hint}").format(
+                    name=server.name,
+                    describe=server.describe(),
+                    root_message=_root_message(exc),
+                    hint=hint,
+                )
             )
             continue
         for tool in tools:

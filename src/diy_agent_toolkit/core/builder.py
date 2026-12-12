@@ -16,6 +16,7 @@ from diy_agent_toolkit.core.factory import (
     AgentOptions,
     SubagentSpec,
 )
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.agents import AgentDef
@@ -186,19 +187,22 @@ def _resolve(registry: Registry, name: str, chain: tuple[str, ...]) -> ResolvedA
         where = " → ".join(path)
         if sub_name in chain:
             raise ConfigError(
-                f"Cykl w podagentach: {where}.",
-                hint="Usuń jedno z powiązań w polu subagents plików .diy/agents/*.toml.",
+                tr("Cykl w podagentach: {where}.").format(where=where),
+                hint=tr("Usuń jedno z powiązań w polu subagents plików .diy/agents/*.toml."),
             )
         if sub_name not in registry.agents:
             raise ConfigError(
-                f"Agent {name!r}: nie ma podagenta {sub_name!r} ({where}).",
-                hint="Podagent to inny agent z pliku .diy/agents/<nazwa>.toml.",
+                tr("Agent {name!r}: nie ma podagenta {sub_name!r} ({where}).").format(
+                    name=name, sub_name=sub_name, where=where
+                ),
+                hint=tr("Podagent to inny agent z pliku .diy/agents/<nazwa>.toml."),
             )
         if len(path) - 1 > registry.max_depth:
             raise ConfigError(
-                f"Za głęboko zagnieżdżeni podagenci: {where} "
-                f"({len(path) - 1} poziomy, limit {registry.max_depth}).",
-                hint="Spłaszcz definicje albo zwiększ [agents] max_depth w config.toml.",
+                tr(
+                    "Za głęboko zagnieżdżeni podagenci: {where} ({x} poziomy, limit {max_depth})."
+                ).format(where=where, x=len(path) - 1, max_depth=registry.max_depth),
+                hint=tr("Spłaszcz definicje albo zwiększ [agents] max_depth w config.toml."),
             )
         subagents.append(_resolve(registry, sub_name, path))
     return ResolvedAgent(
@@ -217,7 +221,7 @@ def tree_lines(resolved: ResolvedAgent) -> list[str]:
     for depth, agent in resolved.walk():
         if depth == 0:
             continue
-        about = agent.definition.description or "(bez opisu)"
+        about = agent.definition.description or tr("(bez opisu)")
         lines.append(f"{'  ' * depth}└ {agent.name}  {about}")
     return lines
 

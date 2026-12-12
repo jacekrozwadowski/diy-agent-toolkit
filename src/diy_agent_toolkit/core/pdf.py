@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit.core.errors import DiyError
+from diy_agent_toolkit.i18n import tr
 
 PDF_EXTRA = "pdf"
 INSTALL_HINT = 'pip install "diy-agent-toolkit[pdf]"'
@@ -54,8 +55,8 @@ def available() -> bool:
 def require() -> None:
     if not available():
         raise PdfError(
-            "Czytanie PDF wymaga dodatku [pdf] (pypdfium2 i pdfplumber).",
-            hint=f"Zainstaluj: {INSTALL_HINT}",
+            tr("Czytanie PDF wymaga dodatku [pdf] (pypdfium2 i pdfplumber)."),
+            hint=tr("Zainstaluj: {INSTALL_HINT}").format(INSTALL_HINT=INSTALL_HINT),
         )
 
 
@@ -77,8 +78,8 @@ def parse_pages(spec: str | None, count: int) -> list[int]:
         match = re.fullmatch(r"(\d*)\s*-\s*(\d*)|(\d+)", part)
         if not match or part == "-":
             raise PdfError(
-                f"Nieprawidłowy zakres stron: {part!r}.",
-                hint='Podaj np. "3", "1-5", "2,4,7-9" albo "10-" (od 10 do końca).',
+                tr("Nieprawidłowy zakres stron: {part!r}.").format(part=part),
+                hint=tr('Podaj np. "3", "1-5", "2,4,7-9" albo "10-" (od 10 do końca).'),
             )
         if match.group(3):
             start = end = int(match.group(3))
@@ -87,7 +88,9 @@ def parse_pages(spec: str | None, count: int) -> list[int]:
             end = int(match.group(2) or count)
         if start < 1 or end > count or start > end:
             raise PdfError(
-                f"Zakres stron {part!r} wykracza poza dokument (strony 1-{count}).",
+                tr("Zakres stron {part!r} wykracza poza dokument (strony 1-{count}).").format(
+                    part=part, count=count
+                ),
             )
         pages.extend(range(start, end + 1))
     return list(dict.fromkeys(pages))
@@ -277,14 +280,27 @@ class PdfResult:
 
     def markdown(self, title: str | None = None) -> str:
         name = title or self.path.name
-        read = format_ranges([p.number for p in self.pages]) or "brak"
-        parts = [f"# {name} (strony {read} z {self.page_count})"]
+        read = format_ranges([p.number for p in self.pages]) or tr("brak")
+        parts = [
+            tr("# {name} (strony {read} z {page_count})").format(
+                name=name, read=read, page_count=self.page_count
+            )
+        ]
         for page in self.pages:
-            parts.append(f"## Strona {page.number}\n\n{page.text}".rstrip())
+            parts.append(
+                tr("## Strona {number}\n\n{text}")
+                .format(number=page.number, text=page.text)
+                .rstrip()
+            )
         if self.skipped:
             parts.append(
-                f"[Pominięto strony {format_ranges(self.skipped)} (limit długości wyniku). "
-                f'Doczytaj je, podając pages="{format_ranges(self.skipped).replace(" ", "")}".]'
+                tr(
+                    "[Pominięto strony {format_ranges} (limit długości wyniku). "
+                    'Doczytaj je, podając pages="{replace}".]'
+                ).format(
+                    format_ranges=format_ranges(self.skipped),
+                    replace=format_ranges(self.skipped).replace(" ", ""),
+                )
             )
         return "\n\n".join(parts) + "\n"
 
@@ -343,10 +359,14 @@ class _Reader:
             message = str(exc)
             if "password" in message.lower():
                 raise PdfError(
-                    f"Plik {path.name} jest chroniony hasłem.",
-                    hint="Zapisz go bez hasła i spróbuj ponownie.",
+                    tr("Plik {name} jest chroniony hasłem.").format(name=path.name),
+                    hint=tr("Zapisz go bez hasła i spróbuj ponownie."),
                 ) from None
-            raise PdfError(f"Nie udało się otworzyć {path.name} jako PDF: {message}") from None
+            raise PdfError(
+                tr("Nie udało się otworzyć {name} jako PDF: {message}").format(
+                    name=path.name, message=message
+                )
+            ) from None
         self.path = path
         self._plumber_mod = pdfplumber
         self._plumber: Any = None
@@ -379,8 +399,10 @@ class _Reader:
                 scanned = _has_images(pdfium_page)
                 self._last = None
                 text = (
-                    "[Strona bez warstwy tekstu (skan lub obraz); read_pdf nie rozpoznaje "
-                    "tekstu z obrazów.]"
+                    tr(
+                        "[Strona bez warstwy tekstu (skan lub obraz); read_pdf nie "
+                        "rozpoznaje tekstu z obrazów.]"
+                    )
                     if scanned
                     else ""
                 )
@@ -424,7 +446,7 @@ class _Reader:
                     out.append(above)
                 if table.md is not None:
                     if continues is not None:
-                        out.append(f"(ciąg dalszy tabeli ze strony {number - 1})")
+                        out.append(tr("(ciąg dalszy tabeli ze strony {x})").format(x=number - 1))
                     out.append(table.md.markdown)
                 top = max(top, table.bbox[3])
             below = _crop_text(page, top, float(page.height))
@@ -450,7 +472,7 @@ def read_pdf(
     require()
     path = Path(path)
     if not path.is_file():
-        raise PdfError(f"Nie ma pliku {path}.")
+        raise PdfError(tr("Nie ma pliku {path}.").format(path=path))
     reader = _Reader(path)
     try:
         wanted = parse_pages(pages, reader.page_count)

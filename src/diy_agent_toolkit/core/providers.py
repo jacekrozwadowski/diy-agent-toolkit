@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from diy_agent_toolkit.core.config import DEFAULT_KEY_ENV, Profile, validate_profile
 from diy_agent_toolkit.core.errors import ConfigError, ProviderError
 from diy_agent_toolkit.core.network import NetworkSettings, build_http_clients
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -37,8 +38,10 @@ def require_package(profile: Profile) -> None:
     module, extra = OPTIONAL_PACKAGES[profile.provider]
     if importlib.util.find_spec(module) is None:
         raise ConfigError(
-            f"Dostawca {profile.provider!r} wymaga dodatkowej paczki {module.replace('_', '-')}.",
-            hint=f'Zainstaluj: pip install "diy-agent-toolkit[{extra}]"',
+            tr("Dostawca {provider!r} wymaga dodatkowej paczki {replace}.").format(
+                provider=profile.provider, replace=module.replace("_", "-")
+            ),
+            hint=tr('Zainstaluj: pip install "diy-agent-toolkit[{extra}]"').format(extra=extra),
         )
 
 
@@ -53,8 +56,10 @@ def require_api_key(profile: Profile) -> str | None:
 
         env = profile.key_env() or ""
         raise ConfigError(
-            f"Brak klucza API: zmienna {env} nie jest ustawiona.",
-            hint=f"Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do pliku .env."
+            tr("Brak klucza API: zmienna {env} nie jest ustawiona.").format(env=env),
+            hint=tr(
+                "Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do pliku .env."
+            ).format(env=env)
             + keystore.missing_hint(env),
         )
     return key
@@ -222,53 +227,68 @@ def describe_provider_error(
     if isinstance(exc, sdk.APIStatusError):
         friendly = _status_message(exc.status_code, profile, where)
         return friendly or ProviderError(
-            f"Serwer {where} zwrócił błąd {exc.status_code}: {exc.message}"
+            tr("Serwer {where} zwrócił błąd {status_code}: {message}").format(
+                where=where, status_code=exc.status_code, message=exc.message
+            )
         )
     return None
 
 
 _BILLING_HINTS = {
     "mistral": (
-        "Wybierz plan w console.mistral.ai (Admin → Billing). Do prób jest bezpłatny "
-        "plan Experiment; klucz zacznie działać kilka minut po jego włączeniu."
+        tr(
+            "Wybierz plan w console.mistral.ai (Admin → Billing). Do prób jest "
+            "bezpłatny plan Experiment; klucz zacznie działać kilka minut po "
+            "jego włączeniu."
+        )
     ),
-    "anthropic": "Doładuj środki w console.anthropic.com (Settings → Billing).",
-    "openai": "Doładuj środki w platform.openai.com (Settings → Billing).",
+    "anthropic": tr("Doładuj środki w console.anthropic.com (Settings → Billing)."),
+    "openai": tr("Doładuj środki w platform.openai.com (Settings → Billing)."),
 }
 
 
 def _status_message(status: int, profile: Profile, where: str) -> ProviderError | None:
     if status == 401:
         return ProviderError(
-            f"Serwer {where} odrzucił klucz API (profil {profile.name!r}).",
-            hint="Sprawdź klucz w ~/.diy/.env albo uruchom ponownie `diy init`.",
+            tr("Serwer {where} odrzucił klucz API (profil {name!r}).").format(
+                where=where, name=profile.name
+            ),
+            hint=tr("Sprawdź klucz w ~/.diy/.env albo uruchom ponownie `diy init`."),
         )
     if status == 402:
         return ProviderError(
-            f"Konto u dostawcy ({where}) nie ma aktywnego planu API ani środków.",
+            tr("Konto u dostawcy ({where}) nie ma aktywnego planu API ani środków.").format(
+                where=where
+            ),
             hint=_BILLING_HINTS.get(
-                profile.provider, "Włącz płatności lub plan API w konsoli dostawcy."
+                profile.provider, tr("Włącz płatności lub plan API w konsoli dostawcy.")
             ),
         )
     if status == 403:
         return ProviderError(
-            f"Serwer {where} odmówił dostępu do modelu {profile.model!r}.",
-            hint="Sprawdź uprawnienia klucza API i dostęp do tego modelu na koncie.",
+            tr("Serwer {where} odmówił dostępu do modelu {model!r}.").format(
+                where=where, model=profile.model
+            ),
+            hint=tr("Sprawdź uprawnienia klucza API i dostęp do tego modelu na koncie."),
         )
     if status == 404:
         return ProviderError(
-            f"Model {profile.model!r} nie istnieje na serwerze {where}.",
-            hint="Popraw pole model w profilu albo użyj opcji --model.",
+            tr("Model {model!r} nie istnieje na serwerze {where}.").format(
+                model=profile.model, where=where
+            ),
+            hint=tr("Popraw pole model w profilu albo użyj opcji --model."),
         )
     if status == 429:
         return ProviderError(
-            f"Serwer {where} zgłasza przekroczenie limitu lub brak środków.",
-            hint="Odczekaj chwilę albo sprawdź limity i saldo konta.",
+            tr("Serwer {where} zgłasza przekroczenie limitu lub brak środków.").format(where=where),
+            hint=tr("Odczekaj chwilę albo sprawdź limity i saldo konta."),
         )
     if status in (502, 503, 529):
         return ProviderError(
-            f"Serwer {where} jest chwilowo przeciążony (błąd {status}).",
-            hint="Spróbuj ponownie za chwilę.",
+            tr("Serwer {where} jest chwilowo przeciążony (błąd {status}).").format(
+                where=where, status=status
+            ),
+            hint=tr("Spróbuj ponownie za chwilę."),
         )
     return None
 
@@ -285,7 +305,11 @@ def _describe_http_error(
         if friendly is not None:
             return friendly
         detail = str(exc).split(": ", 2)[-1][:300]
-        return ProviderError(f"Serwer {where} zwrócił błąd {status}: {detail}")
+        return ProviderError(
+            tr("Serwer {where} zwrócił błąd {status}: {detail}").format(
+                where=where, status=status, detail=detail
+            )
+        )
     if isinstance(exc, httpx.TransportError):
         return _connection_error(exc, where, network)
     return None
@@ -311,25 +335,35 @@ def _connection_error(
     text = str(root)
     if isinstance(root, httpx.ProxyError) or "407" in text:
         return ProviderError(
-            f"Proxy odrzuciło połączenie z {where}{via}: {text}",
+            tr("Proxy odrzuciło połączenie z {where}{via}: {text}").format(
+                where=where, via=via, text=text
+            ),
             hint=(
-                "Sprawdź adres proxy oraz login i hasło w ~/.diy/.env "
-                "(DIY_PROXY_USER, DIY_PROXY_PASSWORD) albo uruchom `diy init`."
+                tr(
+                    "Sprawdź adres proxy oraz login i hasło w ~/.diy/.env "
+                    "(DIY_PROXY_USER, DIY_PROXY_PASSWORD) albo uruchom `diy init`."
+                )
             ),
         )
     if isinstance(root, ssl.SSLError) or "CERTIFICATE_VERIFY_FAILED" in text:
         return ProviderError(
-            f"Nie udało się zweryfikować certyfikatu {where}{via}.",
+            tr("Nie udało się zweryfikować certyfikatu {where}{via}.").format(where=where, via=via),
             hint=(
-                "Za proxy firmowym ustaw w sekcji [network] system_certs = true "
-                "(certyfikaty z systemu) albo ca_bundle = ścieżka do pliku PEM z CA firmy."
+                tr(
+                    "Za proxy firmowym ustaw w sekcji [network] system_certs = true "
+                    "(certyfikaty z systemu) albo ca_bundle = ścieżka do pliku PEM z "
+                    "CA firmy."
+                )
             ),
         )
     return ProviderError(
-        f"Nie udało się połączyć z {where}{via}.",
+        tr("Nie udało się połączyć z {where}{via}.").format(where=where, via=via),
         hint=(
-            "Sprawdź połączenie z siecią, ustawienia proxy (sekcja [network] lub HTTPS_PROXY) "
-            "albo czy serwer lokalny (Ollama, LM Studio) działa."
+            tr(
+                "Sprawdź połączenie z siecią, ustawienia proxy (sekcja [network] "
+                "lub HTTPS_PROXY) albo czy serwer lokalny (Ollama, LM Studio) "
+                "działa."
+            )
         ),
     )
 
@@ -338,7 +372,7 @@ def check_connection(profile: Profile, network: NetworkSettings | None = None) -
     """Wysyła krótkie zapytanie testowe. Zwraca odpowiedź modelu albo zgłasza ProviderError."""
     model = build_chat_model(profile, network)
     try:
-        reply = model.invoke("Odpowiedz jednym słowem: OK")
+        reply = model.invoke(tr("Odpowiedz jednym słowem: OK"))
     except Exception as exc:
         friendly = describe_provider_error(exc, profile, network)
         if friendly is not None:

@@ -169,7 +169,7 @@ Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [C
 | --- | --- |
 | Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`) | F-09 |
 | Klucze w systemowym magazynie haseł (dodatek `[keyring]`, polecenie `diy keys`), **zrobione** | F-35 |
-| Interfejs po angielsku z wyborem języka | F-36 |
+| Interfejs po angielsku z wyborem języka (`DIY_LANG`, `[ui] lang`, język systemu), **zrobione** | F-36 |
 | Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI | F-19 |
 | Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta | F-23 |
 | Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows | F-43 |

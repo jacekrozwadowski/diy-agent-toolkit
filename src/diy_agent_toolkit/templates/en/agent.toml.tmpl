@@ -1,0 +1,31 @@
+# Agent $name. Run it:
+#   diy run $name "task"        (a single task)
+#   diy chat --agent $name      (chat)
+
+description = "Describe in one sentence what the agent does."
+
+# Instructions added to the built-in rules (workspace, security).
+prompt = """
+You are an assistant for ...
+Answer briefly and in English.
+"""
+
+# Tools from the registry (diy tools list). No field = all, [] = none.
+# Patterns are allowed, e.g. "fetch__*" for all tools of the fetch MCP server.
+# tools = ["tool_name"]
+
+# Skills from .diy/skills/. No field = all.
+# skills = ["skill-name"]
+
+# Other agents as subagents (the agent delegates tasks to them with the task tool).
+# subagents = ["other-agent"]
+
+# A profile or model other than the default.
+# profile = "openai"
+# model = "gpt-6.2-sol"
+
+# true = the agent only reads files in the workspace.
+read_only = false
+
+# Tools that should wait for approval in the chat.
+# approve = ["tool_name"]

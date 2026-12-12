@@ -16,6 +16,7 @@ from diy_agent_toolkit.cli._common import guarded
 from diy_agent_toolkit.core import config, keystore
 from diy_agent_toolkit.core.errors import ConfigError
 from diy_agent_toolkit.core.network import NetworkSettings, validate_network
+from diy_agent_toolkit.i18n import tr
 
 
 class Kind(StrEnum):
@@ -33,12 +34,12 @@ class Store(StrEnum):
 
 
 PRESET_LABELS = {
-    Kind.openai: "OpenAI (chmura, wymaga klucza API)",
-    Kind.anthropic: "Anthropic Claude (chmura, wymaga klucza API)",
-    Kind.mistral: "Mistral AI (chmura, wymaga klucza API i paczki [mistral])",
-    Kind.ollama: "Ollama (model lokalny, API zgodne z OpenAI)",
-    Kind.lmstudio: "LM Studio (model lokalny, API zgodne z OpenAI)",
-    Kind.compatible: "inny serwer zgodny z API OpenAI (np. vLLM)",
+    Kind.openai: tr("OpenAI (chmura, wymaga klucza API)"),
+    Kind.anthropic: tr("Anthropic Claude (chmura, wymaga klucza API)"),
+    Kind.mistral: tr("Mistral AI (chmura, wymaga klucza API i paczki [mistral])"),
+    Kind.ollama: tr("Ollama (model lokalny, API zgodne z OpenAI)"),
+    Kind.lmstudio: tr("LM Studio (model lokalny, API zgodne z OpenAI)"),
+    Kind.compatible: tr("inny serwer zgodny z API OpenAI (np. vLLM)"),
 }
 
 
@@ -51,7 +52,7 @@ def _ask(prompt: str, default: str | None, interactive: bool) -> str:
 
 
 def _yes_no(prompt: str, default: bool) -> bool:
-    hint = "T/n" if default else "t/N"
+    hint = tr("T/n") if default else tr("t/N")
     while True:
         answer = input(f"{prompt} [{hint}]: ").strip().lower()
         if not answer:
@@ -60,7 +61,7 @@ def _yes_no(prompt: str, default: bool) -> bool:
             return True
         if answer in ("n", "nie", "no"):
             return False
-        print("Odpowiedz t lub n.")
+        print(tr("Odpowiedz t lub n."))
 
 
 def _strip_auth(url: str) -> str:
@@ -95,27 +96,31 @@ def _configure_network(
 
     if interactive and not flags_given:
         suggested = current.proxy or _env_proxy()
-        if _yes_no("Czy łączysz się przez proxy firmowe?", default=bool(suggested)):
-            url = _ask("Adres proxy (np. http://proxy.firma.pl:8080)", suggested, True)
+        if _yes_no(tr("Czy łączysz się przez proxy firmowe?"), default=bool(suggested)):
+            url = _ask(tr("Adres proxy (np. http://proxy.firma.pl:8080)"), suggested, True)
             proxy = _strip_auth(url) if url else None
             no_proxy = _ask(
-                "Adresy bez proxy, po przecinku (NO_PROXY)",
+                tr("Adresy bez proxy, po przecinku (NO_PROXY)"),
                 current.no_proxy or os.environ.get("NO_PROXY") or None,
                 True,
             )
             user_now = os.environ.get(current.proxy_user_env)
-            proxy_user = _ask("Login do proxy (Enter = bez logowania)", user_now, True)
+            proxy_user = _ask(tr("Login do proxy (Enter = bez logowania)"), user_now, True)
             if proxy_user:
                 hint = (
-                    " (Enter = zostaw obecne)" if os.environ.get(current.proxy_password_env) else ""
+                    tr(" (Enter = zostaw obecne)")
+                    if os.environ.get(current.proxy_password_env)
+                    else ""
                 )
-                proxy_password = getpass.getpass(f"Hasło do proxy{hint}: ") or None
+                proxy_password = (
+                    getpass.getpass(tr("Hasło do proxy{hint}: ").format(hint=hint)) or None
+                )
             system_certs = _yes_no(
-                "Używać certyfikatów z systemu (zalecane, gdy proxy sprawdza ruch HTTPS)?",
+                tr("Używać certyfikatów z systemu (zalecane, gdy proxy sprawdza ruch HTTPS)?"),
                 default=True,
             )
             ca_bundle = _ask(
-                "Plik PEM z certyfikatem CA firmy (Enter = brak)", current.ca_bundle, True
+                tr("Plik PEM z certyfikatem CA firmy (Enter = brak)"), current.ca_bundle, True
             )
         else:
             proxy = "none"
@@ -145,7 +150,7 @@ def _choose_provider(interactive: bool) -> Kind:
     kinds = list(PRESET_LABELS)
     if not interactive:
         return Kind.openai
-    print("Wybierz dostawcę modelu:")
+    print(tr("Wybierz dostawcę modelu:"))
     for i, kind in enumerate(kinds, 1):
         print(f"  {i}. {PRESET_LABELS[kind]}")
     while True:
@@ -154,7 +159,7 @@ def _choose_provider(interactive: bool) -> Kind:
             return kinds[int(answer) - 1]
         if answer in Kind.__members__:
             return Kind(answer)
-        print("Podaj numer z listy.")
+        print(tr("Podaj numer z listy."))
 
 
 def _key_location(name: str) -> str | None:
@@ -177,10 +182,10 @@ def _choose_store(store: Store | None, interactive: bool, current: str | None = 
     if store is not None:
         if store == Store.keyring and not state.available:
             raise ConfigError(
-                f"Nie można zapisać w magazynie haseł: {state.detail}.",
+                tr("Nie można zapisać w magazynie haseł: {detail}.").format(detail=state.detail),
                 hint=keystore.INSTALL_HINT
                 if not state.installed
-                else "Użyj --store env (zapis w ~/.diy/.env).",
+                else tr("Użyj --store env (zapis w ~/.diy/.env)."),
             )
         return store.value
     if not state.available or not interactive:
@@ -188,34 +193,42 @@ def _choose_store(store: Store | None, interactive: bool, current: str | None = 
         return keystore.ENV
     env_path = config.diy_home() / config.ENV_FILE
     now = {keystore.KEYRING: "1", keystore.ENV: "2"}.get(current or "", "")
-    mark = {"1": "", "2": ""} | ({now: " (teraz)"} if now else {})
-    print("Gdzie trzymać klucz?" if current else "Gdzie zapisać klucz?")
-    print(f"  1. systemowy magazyn haseł: {state.detail}{mark['1']}")
-    print(f"  2. plik {env_path} (działa też z crona i Harmonogramu zadań){mark['2']}")
+    mark = {"1": "", "2": ""} | ({now: tr(" (teraz)")} if now else {})
+    print(tr("Gdzie trzymać klucz?") if current else tr("Gdzie zapisać klucz?"))
+    print(
+        tr("  1. systemowy magazyn haseł: {detail}{mark}").format(
+            detail=state.detail, mark=mark["1"]
+        )
+    )
+    print(
+        tr("  2. plik {env_path} (działa też z crona i Harmonogramu zadań){mark}").format(
+            env_path=env_path, mark=mark["2"]
+        )
+    )
     default = now or "1"
     while True:
-        answer = input(f"Numer [{default}]: ").strip() or default
+        answer = input(tr("Numer [{default}]: ").format(default=default)).strip() or default
         if answer in ("1", "keyring"):
             return keystore.KEYRING
         if answer in ("2", "env"):
             return keystore.ENV
-        print("Podaj 1 albo 2.")
+        print(tr("Podaj 1 albo 2."))
 
 
 @guarded
 def init(
     provider: Annotated[
-        Kind | None, typer.Option("--provider", help="Rodzaj dostawcy.", show_default=False)
+        Kind | None, typer.Option("--provider", help=tr("Rodzaj dostawcy."), show_default=False)
     ] = None,
     profile_name: Annotated[
-        str | None, typer.Option("--profile", help="Nazwa profilu (domyślnie jak dostawca).")
+        str | None, typer.Option("--profile", help=tr("Nazwa profilu (domyślnie jak dostawca)."))
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="Nazwa modelu.")] = None,
+    model: Annotated[str | None, typer.Option("--model", help=tr("Nazwa modelu."))] = None,
     base_url: Annotated[
         str | None,
         typer.Option(
             "--base-url",
-            help="Adres serwera zgodnego z API OpenAI (albo bramki przed API dostawcy).",
+            help=tr("Adres serwera zgodnego z API OpenAI (albo bramki przed API dostawcy)."),
         ),
     ] = None,
     api_key_env: Annotated[
@@ -223,8 +236,10 @@ def init(
         typer.Option(
             "--api-key-env",
             help=(
-                "Nazwa zmiennej z kluczem (domyślnie OPENAI_API_KEY dla OpenAI "
-                "ANTHROPIC_API_KEY dla Anthropic, MISTRAL_API_KEY dla Mistrala)."
+                tr(
+                    "Nazwa zmiennej z kluczem (domyślnie OPENAI_API_KEY dla OpenAI "
+                    "ANTHROPIC_API_KEY dla Anthropic, MISTRAL_API_KEY dla Mistrala)."
+                )
             ),
         ),
     ] = None,
@@ -232,7 +247,7 @@ def init(
         str | None,
         typer.Option(
             "--api-key",
-            help="Klucz API (lepiej podać interaktywnie, żeby nie trafił do historii powłoki).",
+            help=tr("Klucz API (lepiej podać interaktywnie, żeby nie trafił do historii powłoki)."),
         ),
     ] = None,
     store: Annotated[
@@ -240,63 +255,67 @@ def init(
         typer.Option(
             "--store",
             help=(
-                "Gdzie zapisać klucz i hasło do proxy: keyring (systemowy magazyn haseł, "
-                "dodatek \\[keyring]) albo env (~/.diy/.env). Bez opcji kreator pyta; "
-                "z --yes zapisuje w .env."
+                tr(
+                    "Gdzie zapisać klucz i hasło do proxy: keyring (systemowy magazyn "
+                    "haseł, dodatek \\[keyring]) albo env (~/.diy/.env). Bez opcji "
+                    "kreator pyta; z --yes zapisuje w .env."
+                )
             ),
             show_default=False,
         ),
     ] = None,
-    no_test: Annotated[bool, typer.Option("--no-test", help="Pomiń test połączenia.")] = False,
+    no_test: Annotated[bool, typer.Option("--no-test", help=tr("Pomiń test połączenia."))] = False,
     yes: Annotated[
         bool,
-        typer.Option("--yes", "-y", help="Nie pytaj, użyj wartości z opcji i domyślnych."),
+        typer.Option("--yes", "-y", help=tr("Nie pytaj, użyj wartości z opcji i domyślnych.")),
     ] = False,
     proxy: Annotated[
         str | None,
         typer.Option(
             "--proxy",
-            help='Adres proxy firmowego, np. http://proxy.firma.pl:8080; "none" wyłącza.',
-            rich_help_panel="Sieć i proxy",
+            help=tr('Adres proxy firmowego, np. http://proxy.firma.pl:8080; "none" wyłącza.'),
+            rich_help_panel=tr("Sieć i proxy"),
         ),
     ] = None,
     no_proxy: Annotated[
         str | None,
         typer.Option(
             "--no-proxy",
-            help="Adresy bez proxy, po przecinku (localhost jest zawsze bez proxy).",
-            rich_help_panel="Sieć i proxy",
+            help=tr("Adresy bez proxy, po przecinku (localhost jest zawsze bez proxy)."),
+            rich_help_panel=tr("Sieć i proxy"),
         ),
     ] = None,
     proxy_user: Annotated[
         str | None,
         typer.Option(
             "--proxy-user",
-            help="Login do proxy (zapis tam, gdzie klucz: --store).",
-            rich_help_panel="Sieć i proxy",
+            help=tr("Login do proxy (zapis tam, gdzie klucz: --store)."),
+            rich_help_panel=tr("Sieć i proxy"),
         ),
     ] = None,
     proxy_password: Annotated[
         str | None,
         typer.Option(
             "--proxy-password",
-            help="Hasło do proxy (lepiej podać interaktywnie).",
-            rich_help_panel="Sieć i proxy",
+            help=tr("Hasło do proxy (lepiej podać interaktywnie)."),
+            rich_help_panel=tr("Sieć i proxy"),
         ),
     ] = None,
     system_certs: Annotated[
         bool | None,
         typer.Option(
             "--system-certs/--no-system-certs",
-            help="Weryfikuj HTTPS certyfikatami z systemu (np. CA firmy z magazynu Windows).",
-            rich_help_panel="Sieć i proxy",
+            help=tr("Weryfikuj HTTPS certyfikatami z systemu (np. CA firmy z magazynu Windows)."),
+            rich_help_panel=tr("Sieć i proxy"),
             show_default=False,
         ),
     ] = None,
     ca_bundle: Annotated[
         str | None,
         typer.Option(
-            "--ca-bundle", help="Plik PEM z certyfikatem CA firmy.", rich_help_panel="Sieć i proxy"
+            "--ca-bundle",
+            help=tr("Plik PEM z certyfikatem CA firmy."),
+            rich_help_panel=tr("Sieć i proxy"),
         ),
     ] = None,
 ) -> int:
@@ -310,15 +329,15 @@ def init(
     preset = config.PRESETS.get(kind.value, {"provider": "openai-compatible"})
     # Brak paczki dostawcy (extra) zgłaszamy od razu, zanim zapytamy o resztę.
     providers.require_package(config.Profile(name=kind.value, provider=preset["provider"]))
-    name = profile_name or _ask("Nazwa profilu", kind.value, interactive)
+    name = profile_name or _ask(tr("Nazwa profilu"), kind.value, interactive)
 
     url = base_url or preset.get("base_url")
     if preset["provider"] == "openai-compatible" and not base_url:
-        url = _ask("Adres serwera (base_url)", url, interactive)
+        url = _ask(tr("Adres serwera (base_url)"), url, interactive)
         if not url:
-            raise ConfigError("Brak adresu serwera.", hint="Podaj go opcją --base-url.")
+            raise ConfigError(tr("Brak adresu serwera."), hint=tr("Podaj go opcją --base-url."))
 
-    model_name = model or _ask("Model", preset.get("model"), interactive)
+    model_name = model or _ask(tr("Model"), preset.get("model"), interactive)
 
     key_env = api_key_env or preset.get("api_key_env")
     key_value = api_key
@@ -327,12 +346,17 @@ def init(
         config.load_env_files()
         existing = os.environ.get(key_env)
         if not key_value and interactive:
-            hint = " (Enter = zostaw obecny)" if existing else ""
-            key_value = getpass.getpass(f"Klucz API ({key_env}){hint}: ").strip() or None
+            hint = tr(" (Enter = zostaw obecny)") if existing else ""
+            key_value = (
+                getpass.getpass(
+                    tr("Klucz API ({key_env}){hint}: ").format(key_env=key_env, hint=hint)
+                ).strip()
+                or None
+            )
         if not key_value and not existing:
             raise ConfigError(
-                f"Brak klucza API w zmiennej {key_env}.",
-                hint="Podaj klucz interaktywnie albo opcją --api-key.",
+                tr("Brak klucza API w zmiennej {key_env}.").format(key_env=key_env),
+                hint=tr("Podaj klucz interaktywnie albo opcją --api-key."),
             )
     elif key_value and not key_env:
         key_env = f"DIY_{name.upper().replace('-', '_')}_API_KEY"
@@ -363,11 +387,11 @@ def init(
         where_to = _choose_store(store, interactive)
         if key_value and key_env:
             where = keystore.store_secret(key_env, key_value, where_to)
-            print(f"Klucz zapisany w {where}")
+            print(tr("Klucz zapisany w {where}").format(where=where))
         for env_name, value in secrets.items():
             where = keystore.store_secret(env_name, value, where_to)
         if secrets:
-            print(f"Login i hasło do proxy zapisane w {where}")
+            print(tr("Login i hasło do proxy zapisane w {where}").format(where=where))
     elif key_env and os.environ.get(key_env):
         # Pozostawiony klucz: kreator pyta, gdzie go trzymać (Enter = bez zmian), a
         # `--store` przenosi go bez pytania.
@@ -377,18 +401,30 @@ def init(
             target = _choose_store(store, interactive, current)
             if target != current:
                 where = keystore.store_secret(key_env, os.environ[key_env], target)
-                print(f"Klucz {key_env} przeniesiony do: {where}")
+                print(
+                    tr("Klucz {key_env} przeniesiony do: {where}").format(
+                        key_env=key_env, where=where
+                    )
+                )
 
     cfg_path = config.save_user_profile(profile)
-    print(f"Profil {name!r} zapisany w {cfg_path} jako domyślny.")
+    print(
+        tr("Profil {name!r} zapisany w {cfg_path} jako domyślny.").format(
+            name=name, cfg_path=cfg_path
+        )
+    )
     if network != current_network:
         config.save_user_network(network)
-        print(f"Ustawienia sieci zapisane w {cfg_path}: {network.describe()}.")
+        print(
+            tr("Ustawienia sieci zapisane w {cfg_path}: {describe}.").format(
+                cfg_path=cfg_path, describe=network.describe()
+            )
+        )
 
     if no_test:
         return 0
-    print(f"Test połączenia z modelem {model_name}...", flush=True)
+    print(tr("Test połączenia z modelem {model_name}...").format(model_name=model_name), flush=True)
     reply = providers.check_connection(profile, network)
-    print(f"Połączenie działa. Odpowiedź modelu: {reply[:60]}")
-    print('Gotowe. Spróbuj: diy run "Wypisz pliki w tym katalogu"')
+    print(tr("Połączenie działa. Odpowiedź modelu: {reply}").format(reply=reply[:60]))
+    print(tr('Gotowe. Spróbuj: diy run "Wypisz pliki w tym katalogu"'))
     return 0

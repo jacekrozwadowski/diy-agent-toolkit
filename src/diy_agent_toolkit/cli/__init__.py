@@ -23,10 +23,11 @@ from diy_agent_toolkit.cli import (
     tools_cmd,
 )
 from diy_agent_toolkit.cli._common import state
+from diy_agent_toolkit.i18n import tr
 
 app = typer.Typer(
     name=COMMAND_NAME,
-    help="DIY Agent Toolkit: twórz własne narzędzia oparte o agentów LLM.",
+    help=tr("DIY Agent Toolkit: twórz własne narzędzia oparte o agentów LLM."),
     add_completion=False,
     no_args_is_help=False,
     invoke_without_command=True,
@@ -35,30 +36,35 @@ app = typer.Typer(
 )
 app.command(
     "chat",
-    help="Interaktywny czat z agentem w bieżącym katalogu (to samo co samo `diy`).",
-    epilog="Przykłady: diy chat -c (ostatnia rozmowa), diy chat --plain (tryb liniowy)",
+    help=tr("Interaktywny czat z agentem w bieżącym katalogu (to samo co samo `diy`)."),
+    epilog=tr("Przykłady: diy chat -c (ostatnia rozmowa), diy chat --plain (tryb liniowy)"),
 )(chat_cmd.chat)
 app.command(
     "threads",
-    help="Zapisane rozmowy w tym katalogu: lista, usuwanie.",
+    help=tr("Zapisane rozmowy w tym katalogu: lista, usuwanie."),
 )(chat_cmd.threads)
 app.command(
     "init",
-    help="Pierwsza konfiguracja: dostawca, model, klucz API i test połączenia.",
+    help=tr("Pierwsza konfiguracja: dostawca, model, klucz API i test połączenia."),
 )(init_cmd.init)
 app.command(
     "run",
     help=(
-        "Wykonaj jedno zadanie agentem w katalogu roboczym albo przepływ z pliku .yaml "
-        "i wypisz wynik. Postęp trafia na stderr, wynik na stdout."
+        tr(
+            "Wykonaj jedno zadanie agentem w katalogu roboczym albo przepływ z "
+            "pliku .yaml i wypisz wynik. Postęp trafia na stderr, wynik na "
+            "stdout."
+        )
     ),
-    epilog='Przykłady: diy run "Podsumuj pliki .md w tym katalogu"; '
-    "diy run raport.yaml --input katalog=dane",
+    epilog=tr(
+        'Przykłady: diy run "Podsumuj pliki .md w tym katalogu"; diy run '
+        "raport.yaml --input katalog=dane"
+    ),
 )(run_cmd.run)
 app.command(
     "doctor",
-    help="Sprawdź instalację: Python, zależności, konfigurację, klucze i połączenie z modelem.",
-    epilog="Przykłady: diy doctor; diy doctor --all; diy doctor --offline --json",
+    help=tr("Sprawdź instalację: Python, zależności, konfigurację, klucze i połączenie z modelem."),
+    epilog=tr("Przykłady: diy doctor; diy doctor --all; diy doctor --offline --json"),
 )(doctor_cmd.doctor)
 app.add_typer(new_cmd.app, name="new")
 app.add_typer(tools_cmd.app, name="tools")
@@ -84,24 +90,24 @@ def root(
             "-V",
             callback=_version,
             is_eager=True,
-            help="Pokaż wersję i zakończ.",
+            help=tr("Pokaż wersję i zakończ."),
         ),
     ] = False,
     debug: Annotated[
-        bool, typer.Option("--debug", help="Pokaż pełny ślad błędu (stack trace).")
+        bool, typer.Option("--debug", help=tr("Pokaż pełny ślad błędu (stack trace)."))
     ] = False,
     cont: Annotated[
         bool,
-        typer.Option("--continue", "-c", help="Czat: wznów ostatnią rozmowę w tym katalogu."),
+        typer.Option("--continue", "-c", help=tr("Czat: wznów ostatnią rozmowę w tym katalogu.")),
     ] = False,
     resume: Annotated[
-        str | None, typer.Option("--resume", "-r", help="Czat: wznów rozmowę o podanym id.")
+        str | None, typer.Option("--resume", "-r", help=tr("Czat: wznów rozmowę o podanym id."))
     ] = None,
     plain: Annotated[
-        bool, typer.Option("--plain", help="Czat w trybie liniowym (bez pełnego ekranu).")
+        bool, typer.Option("--plain", help=tr("Czat w trybie liniowym (bez pełnego ekranu)."))
     ] = False,
     agent: Annotated[
-        str, typer.Option("--agent", "-a", help="Czat: agent z .diy/agents/<nazwa>.toml.")
+        str, typer.Option("--agent", "-a", help=tr("Czat: agent z .diy/agents/<nazwa>.toml."))
     ] = "default",
 ) -> None:
     state["debug"] = debug

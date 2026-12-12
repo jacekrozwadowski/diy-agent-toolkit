@@ -17,6 +17,7 @@ from typing import Any
 
 from diy_agent_toolkit.core import config
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 RUNS_DIR = "runs"
 RUN_FILE = "run.json"
@@ -107,8 +108,13 @@ def get_run(run_id: str) -> RunInfo:
     if len(matches) == 1:
         return matches[0]
     if not matches:
-        raise ConfigError(f"Nie ma przebiegu {run_id!r}.", hint="Lista: diy flow runs.")
+        raise ConfigError(
+            tr("Nie ma przebiegu {run_id!r}.").format(run_id=run_id),
+            hint=tr("Lista: diy flow runs."),
+        )
     raise ConfigError(
-        f"Kilka przebiegów pasuje do {run_id!r}: {', '.join(m.id for m in matches[:5])}.",
-        hint="Podaj dłuższy początek id.",
+        tr("Kilka przebiegów pasuje do {run_id!r}: {x}.").format(
+            run_id=run_id, x=", ".join(m.id for m in matches[:5])
+        ),
+        hint=tr("Podaj dłuższy początek id."),
     )

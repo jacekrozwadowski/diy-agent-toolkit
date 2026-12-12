@@ -20,15 +20,16 @@ from typing import Any
 from diy_agent_toolkit import __version__
 from diy_agent_toolkit.core import config, keystore
 from diy_agent_toolkit.core.errors import DiyError
+from diy_agent_toolkit.i18n import tr
 
 DIST_NAME = "diy-agent-toolkit"
 MIN_PYTHON = (3, 11)
 # Dodatki, które sprawdzamy (dev i all to nie funkcje).
 EXTRAS = {
-    "mcp": "serwery MCP i serwer diy mcp",
-    "mistral": "dostawca Mistral AI",
-    "pdf": "czytanie PDF (read_pdf)",
-    "keyring": "klucze w systemowym magazynie haseł",
+    "mcp": tr("serwery MCP i serwer diy mcp"),
+    "mistral": tr("dostawca Mistral AI"),
+    "pdf": tr("czytanie PDF (read_pdf)"),
+    "keyring": tr("klucze w systemowym magazynie haseł"),
 }
 
 OK, WARN, ERROR, INFO = "ok", "warn", "error", "info"
@@ -95,7 +96,9 @@ def check_system(report: Report) -> None:
             "Python",
             ERROR,
             version,
-            f"Wymagany Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} lub nowszy.",
+            tr("Wymagany Python {MIN_PYTHON}.{MIN_PYTHON2} lub nowszy.").format(
+                MIN_PYTHON=MIN_PYTHON[0], MIN_PYTHON2=MIN_PYTHON[1]
+            ),
         )
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
     report.add(
@@ -103,7 +106,7 @@ def check_system(report: Report) -> None:
         "System",
         INFO,
         f"{platform.system()} {platform.release()} ({platform.machine()})"
-        + (", środowisko wirtualne" if in_venv else ""),
+        + (tr(", środowisko wirtualne") if in_venv else ""),
     )
     report.add(section, "diy-agent-toolkit", INFO, __version__)
 
@@ -140,15 +143,17 @@ def _installed(name: str) -> str | None:
 
 
 def check_dependencies(report: Report) -> None:
-    section = "Zależności"
+    section = tr("Zależności")
     reqs = _requirements()
     if reqs is None:
         report.add(
             section,
-            "Pakiet",
+            tr("Pakiet"),
             WARN,
-            f"{DIST_NAME} nie jest zainstalowany jako pakiet (uruchomiony z kodu źródłowego)",
-            'Zainstaluj: pip install -e ".[dev]" albo plik .whl.',
+            tr(
+                "{DIST_NAME} nie jest zainstalowany jako pakiet (uruchomiony z kodu źródłowego)"
+            ).format(DIST_NAME=DIST_NAME),
+            tr('Zainstaluj: pip install -e ".[dev]" albo plik .whl.'),
         )
         return
     bad: list[str] = []
@@ -161,9 +166,17 @@ def check_dependencies(report: Report) -> None:
             if req.marker is not None and not req.marker.evaluate({"extra": ""}):
                 continue  # zależność tylko na inny system
             if version is None:
-                bad.append(f"{req.name}: brak (wymagane {req.specifier})")
+                bad.append(
+                    tr("{name}: brak (wymagane {specifier})").format(
+                        name=req.name, specifier=req.specifier
+                    )
+                )
             elif version not in req.specifier:
-                bad.append(f"{req.name} {version} (wymagane {req.specifier})")
+                bad.append(
+                    tr("{name} {version} (wymagane {specifier})").format(
+                        name=req.name, version=version, specifier=req.specifier
+                    )
+                )
             else:
                 core.append(f"{req.name} {version}")
         elif extra in EXTRAS:
@@ -171,18 +184,22 @@ def check_dependencies(report: Report) -> None:
     if bad:
         report.add(
             section,
-            "Instalacja podstawowa",
+            tr("Instalacja podstawowa"),
             ERROR,
             "; ".join(bad),
-            f'Zainstaluj ponownie: pip install --upgrade "{DIST_NAME}"',
+            tr('Zainstaluj ponownie: pip install --upgrade "{DIST_NAME}"').format(
+                DIST_NAME=DIST_NAME
+            ),
         )
     else:
         important = [c for c in core if c.split()[0] in ("deepagents", "langchain-openai")]
         report.add(
             section,
-            "Instalacja podstawowa",
+            tr("Instalacja podstawowa"),
             OK,
-            f"{len(core)} paczek w wymaganych wersjach ({', '.join(important)})",
+            tr("{core} paczek w wymaganych wersjach ({x})").format(
+                core=len(core), x=", ".join(important)
+            ),
         )
     for extra, label in EXTRAS.items():
         items = extras.get(extra, [])
@@ -197,12 +214,12 @@ def check_dependencies(report: Report) -> None:
                 section,
                 name,
                 WARN,
-                "wersje spoza zakresu: " + ", ".join(wrong),
+                tr("wersje spoza zakresu: ") + ", ".join(wrong),
                 f'pip install --upgrade "{DIST_NAME}[{extra}]"',
             )
         else:
             report.add(
-                section, name, INFO, "nie zainstalowany", f'pip install "{DIST_NAME}[{extra}]"'
+                section, name, INFO, tr("nie zainstalowany"), f'pip install "{DIST_NAME}[{extra}]"'
             )
 
 
@@ -211,80 +228,84 @@ def check_dependencies(report: Report) -> None:
 
 def _env_source(name: str, before: set[str], files: list[Path]) -> str:
     if name in before:
-        return "zmienna środowiskowa"
+        return tr("zmienna środowiskowa")
     from dotenv import dotenv_values
 
     for path in files:
         if name in dotenv_values(path):
             return str(path)
     if keystore.was_loaded(name):
-        return "magazyn haseł"
-    return "zmienna środowiskowa"
+        return tr("magazyn haseł")
+    return tr("zmienna środowiskowa")
 
 
 def check_keystore(report: Report) -> None:
     """Magazyn haseł (F-35): czy działa i czy da się z niego czytać zapisane klucze."""
-    section = "Konfiguracja"
+    section = tr("Konfiguracja")
     stored = keystore.names()
     state = keystore.status()
     if not state.installed:
         if stored:
             report.add(
                 section,
-                "Magazyn haseł",
+                tr("Magazyn haseł"),
                 ERROR,
-                f"klucze {', '.join(stored)} są w magazynie, a biblioteki keyring brak",
+                tr("klucze {x} są w magazynie, a biblioteki keyring brak").format(
+                    x=", ".join(stored)
+                ),
                 keystore.INSTALL_HINT,
             )
         return
     if not state.available:
         report.add(
             section,
-            "Magazyn haseł",
+            tr("Magazyn haseł"),
             ERROR if stored else INFO,
             state.detail,
-            "Zapisuj klucze w ~/.diy/.env (diy keys move NAZWA --to env)." if stored else "",
+            tr("Zapisuj klucze w ~/.diy/.env (diy keys move NAZWA --to env).") if stored else "",
         )
         return
-    detail = state.detail + (f" · zapisane: {', '.join(stored)}" if stored else "")
+    detail = state.detail + (tr(" · zapisane: {x}").format(x=", ".join(stored)) if stored else "")
     problem = keystore.problem()
     if problem:
-        report.add(section, "Magazyn haseł", WARN, f"{detail} · {problem}")
+        report.add(section, tr("Magazyn haseł"), WARN, f"{detail} · {problem}")
     else:
-        report.add(section, "Magazyn haseł", OK, detail)
+        report.add(section, tr("Magazyn haseł"), OK, detail)
 
 
 def check_config(report: Report, workspace: Path) -> config.Settings | None:
-    section = "Konfiguracja"
+    section = tr("Konfiguracja")
     user_path = config.user_config_path()
     if user_path.is_file():
-        report.add(section, "Plik użytkownika", OK, str(user_path))
+        report.add(section, tr("Plik użytkownika"), OK, str(user_path))
     else:
         report.add(
             section,
-            "Plik użytkownika",
+            tr("Plik użytkownika"),
             WARN,
-            f"brak {user_path}",
-            "Uruchom `diy init`, żeby wybrać dostawcę i zapisać klucz.",
+            tr("brak {user_path}").format(user_path=user_path),
+            tr("Uruchom `diy init`, żeby wybrać dostawcę i zapisać klucz."),
         )
     project_path = config.project_config_path(workspace)
     if project_path.is_file():
-        report.add(section, "Plik projektu", OK, str(project_path))
+        report.add(section, tr("Plik projektu"), OK, str(project_path))
     try:
         settings = config.load_settings(workspace)
     except DiyError as exc:
-        report.add(section, "Wczytanie", ERROR, exc.message, exc.hint or "")
+        report.add(section, tr("Wczytanie"), ERROR, exc.message, exc.hint or "")
         return None
     if settings.default_profile not in settings.profiles:
         report.add(
             section,
-            "Profil domyślny",
+            tr("Profil domyślny"),
             ERROR,
-            f"default_profile = {settings.default_profile!r}, a takiego profilu nie ma",
-            f"Dostępne: {', '.join(sorted(settings.profiles))}.",
+            tr("default_profile = {default_profile!r}, a takiego profilu nie ma").format(
+                default_profile=settings.default_profile
+            ),
+            tr("Dostępne: {x}.").format(x=", ".join(sorted(settings.profiles))),
         )
     else:
-        report.add(section, "Profil domyślny", OK, settings.default_profile)
+        report.add(section, tr("Profil domyślny"), OK, settings.default_profile)
     return settings
 
 
@@ -299,39 +320,43 @@ def check_profile(
     """Paczka dostawcy i klucz. Zwraca True, gdy profil nadaje się do testu połączenia."""
     from diy_agent_toolkit.core import providers
 
-    section = f"Profil {profile.name}"
+    section = tr("Profil {name}").format(name=profile.name)
     where = f", {profile.base_url}" if profile.base_url else ""
     pdf = profile.pdf_mode()
     report.add(
         section,
         "Model",
         INFO,
-        f"{profile.provider} · {profile.model}{where} · PDF: "
-        + ("czyta model" if pdf == "model" else "tekst z read_pdf"),
+        tr("{provider} · {model}{where} · PDF: ").format(
+            provider=profile.provider, model=profile.model, where=where
+        )
+        + (tr("czyta model") if pdf == "model" else tr("tekst z read_pdf")),
     )
     try:
         config.validate_profile(profile)
         providers.require_package(profile)
     except DiyError as exc:
-        report.add(section, "Dostawca", ERROR, exc.message, exc.hint or "")
+        report.add(section, tr("Dostawca"), ERROR, exc.message, exc.hint or "")
         return False
     env = profile.key_env()
     if not env:
-        report.add(section, "Klucz API", INFO, "profil nie używa klucza (serwer lokalny)")
+        report.add(section, tr("Klucz API"), INFO, tr("profil nie używa klucza (serwer lokalny)"))
         return True
     value = os.environ.get(env)
     if value:
         source = _env_source(env, env_before, env_files)
-        report.add(section, "Klucz API", OK, f"{env} = {mask_secret(value)} ({source})")
+        report.add(section, tr("Klucz API"), OK, f"{env} = {mask_secret(value)} ({source})")
         return True
     needed = profile.provider in config.DEFAULT_KEY_ENV
     report.add(
         section,
-        "Klucz API",
+        tr("Klucz API"),
         (ERROR if required else WARN) if needed else INFO,
-        f"zmienna {env} nie jest ustawiona",
+        tr("zmienna {env} nie jest ustawiona").format(env=env),
         (
-            f"Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do ~/.diy/.env."
+            tr(
+                "Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do ~/.diy/.env."
+            ).format(env=env)
             + keystore.missing_hint(env)
         )
         if needed
@@ -348,73 +373,98 @@ def check_network(
 ) -> None:
     from diy_agent_toolkit.core.network import mask_url
 
-    section = "Sieć"
+    section = tr("Sieć")
     net = settings.network
     if net.proxy:
         auth = net.proxy_auth()
-        who = f", login {auth[0]} z {net.proxy_user_env}" if auth else ""
+        who = (
+            tr(", login {auth} z {proxy_user_env}").format(
+                auth=auth[0], proxy_user_env=net.proxy_user_env
+            )
+            if auth
+            else ""
+        )
         report.add(section, "Proxy", OK, f"{mask_url(net.proxy)}{who}")
         if auth and auth[1] and env_before is not None:
             source = _env_source(net.proxy_password_env, env_before, env_files or [])
-            report.add(section, "Hasło do proxy", OK, f"{net.proxy_password_env} ({source})")
+            report.add(section, tr("Hasło do proxy"), OK, f"{net.proxy_password_env} ({source})")
         if auth and not auth[1]:
             report.add(
                 section,
-                "Hasło do proxy",
+                tr("Hasło do proxy"),
                 WARN,
-                f"zmienna {net.proxy_password_env} jest pusta",
-                f"Dodaj {net.proxy_password_env}=... do ~/.diy/.env albo uruchom `diy init`.",
+                tr("zmienna {proxy_password_env} jest pusta").format(
+                    proxy_password_env=net.proxy_password_env
+                ),
+                tr("Dodaj {proxy_password_env}=... do ~/.diy/.env albo uruchom `diy init`.").format(
+                    proxy_password_env=net.proxy_password_env
+                ),
             )
     else:
         env_proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
         if env_proxy:
-            report.add(section, "Proxy", INFO, f"ze zmiennej HTTPS_PROXY: {mask_url(env_proxy)}")
+            report.add(
+                section,
+                "Proxy",
+                INFO,
+                tr("ze zmiennej HTTPS_PROXY: {mask_url}").format(mask_url=mask_url(env_proxy)),
+            )
         else:
-            report.add(section, "Proxy", INFO, "bez proxy")
+            report.add(section, "Proxy", INFO, tr("bez proxy"))
     if net.no_proxy:
-        report.add(section, "Bez proxy", INFO, net.no_proxy)
+        report.add(section, tr("Bez proxy"), INFO, net.no_proxy)
     if net.ca_bundle:
         # Istnienie pliku sprawdza już wczytanie konfiguracji (validate_network).
-        report.add(section, "Plik CA", OK, str(Path(net.ca_bundle).expanduser()))
+        report.add(section, tr("Plik CA"), OK, str(Path(net.ca_bundle).expanduser()))
     if net.system_certs:
-        report.add(section, "Certyfikaty systemu", OK, "weryfikacja HTTPS magazynem systemu")
+        report.add(
+            section, tr("Certyfikaty systemu"), OK, tr("weryfikacja HTTPS magazynem systemu")
+        )
 
 
 def check_dirs(report: Report, workspace: Path) -> None:
-    section = "Katalogi"
+    section = tr("Katalogi")
     home = config.diy_home()
     try:
         home.mkdir(parents=True, exist_ok=True)
         probe = home / ".doctor-probe"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
-        report.add(section, "Katalog toolkitu", OK, f"{home} (zapis działa)")
+        report.add(
+            section, tr("Katalog toolkitu"), OK, tr("{home} (zapis działa)").format(home=home)
+        )
     except OSError as exc:
         report.add(
             section,
-            "Katalog toolkitu",
+            tr("Katalog toolkitu"),
             ERROR,
             f"{home}: {exc.strerror or exc}",
-            "Sprawdź uprawnienia albo ustaw inny katalog zmienną DIY_HOME.",
+            tr("Sprawdź uprawnienia albo ustaw inny katalog zmienną DIY_HOME."),
         )
-    report.add(section, "Katalog roboczy", INFO, str(workspace))
+    report.add(section, tr("Katalog roboczy"), INFO, str(workspace))
 
 
 def check_registry(report: Report, workspace: Path, settings: config.Settings, mcp: bool) -> None:
     from diy_agent_toolkit.core import registry as reg
 
-    section = "Projekt"
+    section = tr("Projekt")
     try:
         registry = reg.load_registry(workspace, settings, with_mcp=mcp)
     except DiyError as exc:
-        report.add(section, "Rejestr", ERROR, exc.message, exc.hint or "")
+        report.add(section, tr("Rejestr"), ERROR, exc.message, exc.hint or "")
         return
     report.add(
         section,
-        "Elementy",
+        tr("Elementy"),
         INFO,
-        f"narzędzia: {len(registry.tools)}, skille: {len(registry.skills)}, "
-        f"agenci: {len(registry.agents)}, serwery MCP: {len(registry.mcp_servers)}",
+        tr(
+            "narzędzia: {tools}, skille: {skills}, agenci: {agents}, serwery MCP: {mcp_servers}"
+        ).format(
+            tools=len(registry.tools),
+            skills=len(registry.skills),
+            agents=len(registry.agents),
+            mcp_servers=len(registry.mcp_servers),
+        ),
     )
     for problem in registry.problems:
         report.add(section, "Problem", WARN, problem)
@@ -422,10 +472,10 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
     if registry.untrusted:
         report.add(
             section,
-            "Zaufanie",
+            tr("Zaufanie"),
             INFO,
-            "własny kod projektu (.diy/) nie jest wczytywany, bo katalog nie jest zaufany",
-            "Zaufaj mu poleceniem: diy tools trust",
+            tr("własny kod projektu (.diy/) nie jest wczytywany, bo katalog nie jest zaufany"),
+            tr("Zaufaj mu poleceniem: diy tools trust"),
         )
 
 
@@ -438,18 +488,20 @@ def check_subagents(report: Report, registry: Any) -> None:
             continue
         resolved, error = try_resolve(registry, name)
         if error:
-            report.add("Projekt", f"Agent {name}", WARN, error)
+            report.add(tr("Projekt"), tr("Agent {name}").format(name=name), WARN, error)
             continue
         assert resolved is not None
         depth = max(d for d, _ in resolved.walk())
         if depth >= 2:
             count = sum(1 for d, _ in resolved.walk() if d)
             report.add(
-                "Projekt",
-                f"Agent {name}",
+                tr("Projekt"),
+                tr("Agent {name}").format(name=name),
                 INFO,
-                f"podagenci na {depth} poziomach ({count} łącznie, limit {registry.max_depth})",
-                "Każdy poziom ma własny kontekst i zużywa osobno tokeny.",
+                tr("podagenci na {depth} poziomach ({count} łącznie, limit {max_depth})").format(
+                    depth=depth, count=count, max_depth=registry.max_depth
+                ),
+                tr("Każdy poziom ma własny kontekst i zużywa osobno tokeny."),
             )
 
 
@@ -465,25 +517,30 @@ def check_connection(
     from diy_agent_toolkit.core import providers
 
     connect = connect or providers.check_connection
-    section = f"Profil {profile.name}"
+    section = tr("Profil {name}").format(name=profile.name)
     start = time.perf_counter()
     try:
         reply = connect(profile, settings.network)
     except DiyError as exc:
-        report.add(section, "Połączenie", ERROR, exc.message, exc.hint or "")
+        report.add(section, tr("Połączenie"), ERROR, exc.message, exc.hint or "")
         return
     except Exception as exc:
         report.add(
             section,
-            "Połączenie",
+            tr("Połączenie"),
             ERROR,
             f"{type(exc).__name__}: {exc}"[:300],
-            "Uruchom z opcją --debug, żeby zobaczyć szczegóły.",
+            tr("Uruchom z opcją --debug, żeby zobaczyć szczegóły."),
         )
         return
     took = time.perf_counter() - start
     answer = " ".join(reply.split())[:40]
-    report.add(section, "Połączenie", OK, f"model odpowiedział w {took:.1f} s: {answer!r}")
+    report.add(
+        section,
+        tr("Połączenie"),
+        OK,
+        tr("model odpowiedział w {took:.1f} s: {answer!r}").format(took=took, answer=answer),
+    )
 
 
 # --- całość ---
@@ -522,14 +579,25 @@ def run(
         try:
             profile = settings.profile(name)
         except DiyError as exc:
-            report.add(f"Profil {name}", "Profil", ERROR, exc.message, exc.hint or "")
+            report.add(
+                tr("Profil {name}").format(name=name),
+                tr("Profil"),
+                ERROR,
+                exc.message,
+                exc.hint or "",
+            )
             continue
         explicit = name in profiles or name == settings.default_profile
         usable = check_profile(
             report, profile, env_before=env_before, env_files=env_files, required=explicit
         )
         if offline:
-            report.add(f"Profil {name}", "Połączenie", INFO, "pominięte (--offline)")
+            report.add(
+                tr("Profil {name}").format(name=name),
+                tr("Połączenie"),
+                INFO,
+                tr("pominięte (--offline)"),
+            )
         elif usable:
             check_connection(report, profile, settings, connect)
     check_dirs(report, workspace)

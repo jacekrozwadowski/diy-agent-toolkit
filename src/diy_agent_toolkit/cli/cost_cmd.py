@@ -15,15 +15,18 @@ import typer
 
 from diy_agent_toolkit.cli._common import eprint, guarded
 from diy_agent_toolkit.core.errors import ConfigError
+from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
     from diy_agent_toolkit.core.config import Settings
 
 app = typer.Typer(
     help=(
-        "Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt każdego profilu. "
-        'Ceny w config.toml: \\[prices."<model>"] input/output/cache_read/cache_write '
-        "(USD za 1 mln tokenów)."
+        tr(
+            "Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt "
+            'każdego profilu. Ceny w config.toml: \\[prices."<model>"] '
+            "input/output/cache_read/cache_write (USD za 1 mln tokenów)."
+        )
     ),
     invoke_without_command=True,
     no_args_is_help=False,
@@ -31,14 +34,14 @@ app = typer.Typer(
 )
 
 ProfileOpt = Annotated[
-    str | None, typer.Option("--profile", "-p", help="Tylko ten profil (domyślnie wszystkie).")
+    str | None, typer.Option("--profile", "-p", help=tr("Tylko ten profil (domyślnie wszystkie)."))
 ]
 WorkspaceOpt = Annotated[
     Path | None,
     typer.Option(
         "--workspace",
         "-C",
-        help="Katalog projektu, którego config.toml też czytać (ceny projektu).",
+        help=tr("Katalog projektu, którego config.toml też czytać (ceny projektu)."),
     ),
 ]
 
@@ -55,9 +58,9 @@ def main(
     ctx: typer.Context,
     profile: ProfileOpt = None,
     all_time: Annotated[
-        bool, typer.Option("--all", help="Cała historia, bez względu na reset.")
+        bool, typer.Option("--all", help=tr("Cała historia, bez względu na reset."))
     ] = False,
-    as_json: Annotated[bool, typer.Option("--json", help="Wynik jako JSON.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON."))] = False,
     workspace: WorkspaceOpt = None,
 ) -> None:
     if ctx.invoked_subcommand is not None:
@@ -81,12 +84,12 @@ def show(*, profile: str | None, all_time: bool, as_json: bool, workspace: Path 
         return 0
     lines = usage.report_lines(rows, settings.prices)
     if not rows and not all_time:
-        lines.append("Cała historia: diy cost --all.")
+        lines.append(tr("Cała historia: diy cost --all."))
     print("\n".join(lines))
     return 0
 
 
-@app.command("reset", help="Licz od zera (profil albo wszystkie). Historia zostaje.")
+@app.command("reset", help=tr("Licz od zera (profil albo wszystkie). Historia zostaje."))
 @guarded
 def reset(profile: ProfileOpt = None, workspace: WorkspaceOpt = None) -> int:
     from diy_agent_toolkit.core import usage
@@ -94,10 +97,14 @@ def reset(profile: ProfileOpt = None, workspace: WorkspaceOpt = None) -> int:
     if profile is not None:
         settings = _settings(workspace)
         if profile not in settings.profiles:
-            known = ", ".join(sorted(settings.profiles)) or "(brak)"
-            raise ConfigError(f"Nie ma profilu {profile!r}. Dostępne profile: {known}.")
+            known = ", ".join(sorted(settings.profiles)) or tr("(brak)")
+            raise ConfigError(
+                tr("Nie ma profilu {profile!r}. Dostępne profile: {known}.").format(
+                    profile=profile, known=known
+                )
+            )
     with usage.UsageStore() as store:
         store.reset(profile)
-    scope = f"profilu {profile}" if profile else "wszystkich profili"
-    eprint(f"Liczniki {scope} wyzerowane. Historia zostaje: diy cost --all.")
+    scope = tr("profilu {profile}").format(profile=profile) if profile else tr("wszystkich profili")
+    eprint(tr("Liczniki {scope} wyzerowane. Historia zostaje: diy cost --all.").format(scope=scope))
     return 0

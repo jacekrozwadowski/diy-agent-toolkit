@@ -21,6 +21,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from diy_agent_toolkit.core.errors import DiyError
+from diy_agent_toolkit.i18n import tr
 
 EXPR_RE = re.compile(r"\$\{\{\s*(.*?)\s*\}\}", re.DOTALL)
 
@@ -85,15 +86,23 @@ def _lookup(container: Any, key: Any, path: str) -> Any:
     if isinstance(container, Mapping):
         if key in container:
             return container[key]
-        known = ", ".join(str(k) for k in container) or "(brak)"
-        raise Missing(f"W wyrażeniu {path!r} nie ma klucza {key!r}. Dostępne: {known}.")
+        known = ", ".join(str(k) for k in container) or tr("(brak)")
+        raise Missing(
+            tr("W wyrażeniu {path!r} nie ma klucza {key!r}. Dostępne: {known}.").format(
+                path=path, key=key, known=known
+            )
+        )
     if isinstance(container, (list, tuple, str)) and isinstance(key, int):
         try:
             return container[key]
         except IndexError:
-            raise Missing(f"W wyrażeniu {path!r} indeks {key} jest poza listą.") from None
+            raise Missing(
+                tr("W wyrażeniu {path!r} indeks {key} jest poza listą.").format(path=path, key=key)
+            ) from None
     raise Missing(
-        f"W wyrażeniu {path!r} nie da się wziąć {key!r} z wartości typu {type(container).__name__}."
+        tr("W wyrażeniu {path!r} nie da się wziąć {key!r} z wartości typu {name}.").format(
+            path=path, key=key, name=type(container).__name__
+        )
     )
 
 
@@ -105,9 +114,15 @@ class _Evaluator:
     def fail(self, node: ast.AST) -> ExprError:
         text = ast.unparse(node) if isinstance(node, ast.AST) else str(node)
         return ExprError(
-            f"Niedozwolony element {text!r} w wyrażeniu ${{{{ {self.source} }}}}.",
-            hint="Wyrażenia mogą zawierać odwołania (steps.x.output), porównania, and/or/not "
-            "i funkcje: " + ", ".join(sorted(FUNCTIONS)) + ".",
+            tr("Niedozwolony element {text!r} w wyrażeniu ${{{{ {source} }}}}.").format(
+                text=text, source=self.source
+            ),
+            hint=tr(
+                "Wyrażenia mogą zawierać odwołania (steps.x.output), porównania, "
+                "and/or/not i funkcje: "
+            )
+            + ", ".join(sorted(FUNCTIONS))
+            + ".",
         )
 
     def eval(self, node: ast.AST) -> Any:
@@ -121,7 +136,11 @@ class _Evaluator:
             if node.id in _LITERALS:
                 return _LITERALS[node.id]
             known = ", ".join(sorted(self.context))
-            raise Missing(f"Nieznana nazwa {node.id!r} w wyrażeniu. Dostępne: {known}.")
+            raise Missing(
+                tr("Nieznana nazwa {id!r} w wyrażeniu. Dostępne: {known}.").format(
+                    id=node.id, known=known
+                )
+            )
         if isinstance(node, ast.Attribute):
             return _lookup(self.eval(node.value), node.attr, self.source)
         if isinstance(node, ast.Subscript):
@@ -186,7 +205,9 @@ class _Evaluator:
             return func(*args)
         except Exception as exc:
             raise ExprError(
-                f"Wyrażenie ${{{{ {self.source} }}}}: {type(exc).__name__}: {exc}"
+                tr("Wyrażenie ${{{{ {source} }}}}: {name}: {exc}").format(
+                    source=self.source, name=type(exc).__name__, exc=exc
+                )
             ) from exc
 
 
@@ -194,7 +215,11 @@ def parse(source: str) -> ast.Expression:
     try:
         return ast.parse(source.strip(), mode="eval")
     except SyntaxError as exc:
-        raise ExprError(f"Błąd składni w wyrażeniu ${{{{ {source} }}}}: {exc.msg}.") from None
+        raise ExprError(
+            tr("Błąd składni w wyrażeniu ${{{{ {source} }}}}: {msg}.").format(
+                source=source, msg=exc.msg
+            )
+        ) from None
 
 
 def evaluate(source: str, context: Mapping[str, Any]) -> Any:

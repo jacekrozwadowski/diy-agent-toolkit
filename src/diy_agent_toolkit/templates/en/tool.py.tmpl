@@ -1,0 +1,21 @@
+"""Custom tool: $name.
+
+The agent sees every function with the @tool decorator in this file. The model picks a tool
+based on the function name, the description (docstring) and the parameter descriptions, so
+write them specifically. Check it without a model: diy tools test $name
+"""
+
+from typing import Annotated
+
+from diy_agent_toolkit import tool
+
+
+# @tool(risky=True) makes every call in the chat wait for your approval.
+@tool
+def $func(
+    text: Annotated[str, "Text to analyze"],
+    min_length: Annotated[int, "Count only words with at least this many letters"] = 1,
+) -> dict[str, int]:
+    """Counts words and characters in a text. Use it when the user asks about text length."""
+    words = [w for w in text.split() if len(w) >= min_length]
+    return {"words": len(words), "chars": len(text)}

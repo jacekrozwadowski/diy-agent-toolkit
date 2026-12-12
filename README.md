@@ -105,9 +105,24 @@ OPENAI_API_KEY=sk-...
 
 Profile `openai`, `anthropic`, `mistral`, `ollama` i `lmstudio` są wbudowane, więc działają także bez pliku konfiguracji.
 
+#### Klucze w systemowym magazynie haseł (dodatek `[keyring]`)
+
+Zamiast w pliku `.env` klucze API i login z hasłem do proxy mogą leżeć w magazynie haseł systemu: Menedżerze poświadczeń Windows, Pęku kluczy macOS albo Secret Service w Linuksie (GNOME Keyring, KWallet). Wystarczy dodatek `pip install "diy-agent-toolkit[keyring]"` (czysty Python, bez kompilacji). Wtedy `diy init` pyta, gdzie zapisać klucz (`--store keyring|env` bez pytania; z `--yes` bez `--store` zostaje `.env`, jak w 1.0).
+
+Kolejność odczytu: zmienna środowiskowa, `.env` w katalogu projektu, `~/.diy/.env`, magazyn haseł. Klucze są wpisami usługi `diy-agent-toolkit`, a w `~/.diy/keyring.json` toolkit trzyma tylko ich nazwy (bez wartości). Zarządzanie:
+
+```bash
+diy keys                                      # lista: skąd pochodzi klucz i kto go używa (bez wartości)
+diy keys set OPENAI_API_KEY                   # zapis (wartość wpisujesz bez echa); --store env do pliku
+diy keys move ANTHROPIC_API_KEY --to keyring  # z ~/.diy/.env do magazynu (i --to env z powrotem)
+diy keys delete MISTRAL_API_KEY               # usuń z magazynu i z ~/.diy/.env
+```
+
+Zadania z crona i Harmonogramu zadań często nie mają dostępu do magazynu (np. zadanie Windows „uruchamiaj bez względu na to, czy użytkownik jest zalogowany”, Linux bez sesji D-Bus). Klucze dla takich zadań trzymaj w `~/.diy/.env` (`diy keys move NAZWA --to env`); komunikat o brakującym kluczu i `diy doctor` mówią, gdy klucz jest w magazynie, ale nie dało się go odczytać. `DIY_KEYRING=0` wyłącza odczyt z magazynu.
+
 #### Sprawdzenie instalacji: `diy doctor`
 
-Gdy coś nie działa, zacznij od `diy doctor`. Sprawdza wersję Pythona, zależności i dodatki (`[mcp]`, `[mistral]`, `[pdf]`), pliki konfiguracji, klucz API profilu (pokazuje tylko początek i koniec oraz to, skąd pochodzi), proxy i certyfikaty, katalog `~/.diy`, własne narzędzia projektu, a na końcu wysyła do modelu krótkie zapytanie testowe. Przy każdym problemie podaje, co zrobić.
+Gdy coś nie działa, zacznij od `diy doctor`. Sprawdza wersję Pythona, zależności i dodatki (`[mcp]`, `[mistral]`, `[pdf]`, `[keyring]`), pliki konfiguracji, magazyn haseł, klucz API profilu (pokazuje tylko początek i koniec oraz to, skąd pochodzi: zmienna, plik `.env` albo magazyn haseł), proxy i certyfikaty, katalog `~/.diy`, własne narzędzia projektu, a na końcu wysyła do modelu krótkie zapytanie testowe. Przy każdym problemie podaje, co zrobić.
 
 ```bash
 diy doctor                 # profil domyślny, z testem połączenia
@@ -163,7 +178,7 @@ system_certs = true                 # CA firmy z magazynu systemu (Windows, macO
 # ca_bundle = "C:/certs/firma.pem"  # albo plik PEM z certyfikatem CA
 ```
 
-Login i hasło do proxy są tylko w `~/.diy/.env` (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`), nigdy w `config.toml`, i nie pojawiają się w komunikatach. Bez sekcji `[network]` działają standardowe zmienne `HTTPS_PROXY`, `HTTP_PROXY` i `NO_PROXY` (także z pliku `.env`). Obsługiwane jest logowanie Basic; proxy wymagające NTLM lub Kerberosa bez hasła nie są obsługiwane.
+Login i hasło do proxy są tylko w `~/.diy/.env` albo w magazynie haseł (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`; zob. [dodatek `[keyring]`](#klucze-w-systemowym-magazynie-haseł-dodatek-keyring)), nigdy w `config.toml`, i nie pojawiają się w komunikatach. Bez sekcji `[network]` działają standardowe zmienne `HTTPS_PROXY`, `HTTP_PROXY` i `NO_PROXY` (także z pliku `.env`). Obsługiwane jest logowanie Basic; proxy wymagające NTLM lub Kerberosa bez hasła nie są obsługiwane.
 
 ### 3. Czat z agentem
 
@@ -401,7 +416,7 @@ def raport(katalog: Annotated[str, "Katalog z plikami"] = "dane", *, ctx) -> str
     return ctx.agent(f"Podsumuj pliki {pliki} i zapisz raport.md", retry=1)
 ```
 
-Przepływy z `.diy/flows/` projektu są widoczne (po nazwie, w `diy flow list`), gdy katalog jest zaufany, bo mogą uruchamiać kod Pythona. Plik podany ścieżką uruchamia się zawsze. W cronie i Harmonogramie zadań klucze API trzymaj w `~/.diy/.env`.
+Przepływy z `.diy/flows/` projektu są widoczne (po nazwie, w `diy flow list`), gdy katalog jest zaufany, bo mogą uruchamiać kod Pythona. Plik podany ścieżką uruchamia się zawsze. W cronie i Harmonogramie zadań klucze API trzymaj w `~/.diy/.env` (magazyn haseł bywa dla nich niedostępny).
 
 ### 6. Serwer MCP
 

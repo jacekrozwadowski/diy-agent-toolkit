@@ -141,7 +141,7 @@ diy_agent_toolkit/
 | langchain-mcp-adapters, mcp | extra `[mcp]` | Klient serwerów MCP oraz serwer `diy mcp` (stdio i streamable HTTP przez uvicorn/starlette) |
 | cryptography | extra `[mcp]` | Certyfikat HTTPS dla `diy mcp --http`; gotowe wheele abi3 na 3 systemy |
 | pypdfium2, pdfplumber | extra `[pdf]` | Narzędzie `read_pdf` (F-18, etap 5): pypdfium2 (Apache/BSD, ok. 4 MB) szybko czyta tekst i wykrywa strony z liniami, pdfplumber (MIT, ciągnie pdfminer.six, Pillow i cryptography; razem z pypdfium2 ok. 20 MB pobierania) zamienia tabele z ramkami na Markdown. Gotowe wheele na 3 systemy. PyMuPDF odrzucony: licencja AGPL i ok. 65 MB |
-| keyring | extra `[keyring]` (wydanie 1.1) | Klucze w systemowym magazynie haseł (F-35) |
+| keyring | extra `[keyring]` (wydanie 1.1) | Klucze w systemowym magazynie haseł (F-35). Czysty Python; na Windows pywin32-ctypes, w Linuksie SecretStorage z jeepney i cryptography (gotowe wheele) |
 | pytest, ruff, mypy, build | tylko dla deweloperów | Nie trafiają do użytkownika |
 
 ## 6. Plan działania: etapy i kamienie milowe
@@ -168,7 +168,7 @@ Stan z 11 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (lista zmian w [C
 | Zakres | Wymagania |
 | --- | --- |
 | Kalkulator kosztów: tokeny wejścia, wyjścia i z cache oraz koszt dla każdego profilu, ceny w konfiguracji, reset liczników w wybranym momencie (`/cost`, `diy cost`) | F-09 |
-| Klucze w systemowym magazynie haseł (dodatek `[keyring]`) | F-35 |
+| Klucze w systemowym magazynie haseł (dodatek `[keyring]`, polecenie `diy keys`), **zrobione** | F-35 |
 | Interfejs po angielsku z wyborem języka | F-36 |
 | Zagnieżdżeni podagenci (A → A1 → A1a) przez `CompiledSubAgent`: wykrywanie cykli, limit głębokości, zatwierdzanie na każdym poziomie, drzewo podagentów w TUI | F-19 |
 | Podagent stosuje `read_only` i `approve` ze swojego pliku zamiast dziedziczyć uprawnienia głównego agenta | F-23 |

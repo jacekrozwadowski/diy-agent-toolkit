@@ -649,6 +649,7 @@ def schedule(
         print(line)
     eprint(
         f"Wynik każdego przebiegu: {COMMAND_NAME} flow runs. Kod wyjścia ≠ 0 oznacza błąd. "
-        "Klucze API: ~/.diy/.env (cron i Harmonogram nie widzą zmiennych z Twojej sesji)."
+        "Klucze API: ~/.diy/.env (cron i Harmonogram nie widzą zmiennych z Twojej sesji, "
+        "a magazyn haseł bywa dla nich niedostępny; sprawdź: diy keys)."
     )
     return 0

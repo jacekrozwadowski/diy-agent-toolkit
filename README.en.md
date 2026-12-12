@@ -107,9 +107,24 @@ OPENAI_API_KEY=sk-...
 
 The `openai`, `anthropic`, `mistral`, `ollama` and `lmstudio` profiles are built in, so they work even without a configuration file.
 
+#### Keys in the system keyring (`[keyring]` extra)
+
+Instead of a `.env` file, API keys and the proxy user name and password can live in the system keyring: Windows Credential Manager, macOS Keychain or Secret Service on Linux (GNOME Keyring, KWallet). Install the extra `pip install "diy-agent-toolkit[keyring]"` (pure Python, nothing to compile). `diy init` then asks where to store the key (`--store keyring|env` skips the question; with `--yes` and no `--store` it stays in `.env`, as in 1.0).
+
+Lookup order: environment variable, `.env` in the project folder, `~/.diy/.env`, keyring. Keys are entries of the `diy-agent-toolkit` service, and `~/.diy/keyring.json` only keeps their names (no values). Managing keys:
+
+```bash
+diy keys                                      # list: where each key comes from and who uses it (no values)
+diy keys set OPENAI_API_KEY                   # store (typed without echo); --store env for the file
+diy keys move ANTHROPIC_API_KEY --to keyring  # from ~/.diy/.env to the keyring (and --to env back)
+diy keys delete MISTRAL_API_KEY               # remove from the keyring and from ~/.diy/.env
+```
+
+Cron and Task Scheduler jobs often cannot reach the keyring (e.g. a Windows task set to "run whether the user is logged on or not", Linux without a D-Bus session). Keep keys for such jobs in `~/.diy/.env` (`diy keys move NAME --to env`); the missing-key message and `diy doctor` tell you when a key is in the keyring but could not be read. `DIY_KEYRING=0` turns keyring lookup off.
+
 #### Checking the installation: `diy doctor`
 
-When something does not work, start with `diy doctor`. It checks the Python version, dependencies and extras (`[mcp]`, `[mistral]`, `[pdf]`), configuration files, the profile's API key (showing only its start and end and where it comes from), proxy and certificates, the `~/.diy` folder and the project's own tools, and finally sends a short test request to the model. For every problem it says what to do.
+When something does not work, start with `diy doctor`. It checks the Python version, dependencies and extras (`[mcp]`, `[mistral]`, `[pdf]`, `[keyring]`), configuration files, the keyring, the profile's API key (showing only its start and end and where it comes from: a variable, a `.env` file or the keyring), proxy and certificates, the `~/.diy` folder and the project's own tools, and finally sends a short test request to the model. For every problem it says what to do.
 
 ```bash
 diy doctor                 # default profile, with a connection test
@@ -165,7 +180,7 @@ system_certs = true                 # company CA from the system store (Windows,
 # ca_bundle = "C:/certs/company.pem" # or a PEM file with the CA certificate
 ```
 
-The proxy user name and password are only kept in `~/.diy/.env` (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`), never in `config.toml`, and never appear in messages. Without a `[network]` section the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables work (also from a `.env` file). Basic authentication is supported; proxies requiring NTLM or Kerberos without a password are not.
+The proxy user name and password are only kept in `~/.diy/.env` or in the keyring (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`; see the [`[keyring]` extra](#keys-in-the-system-keyring-keyring-extra)), never in `config.toml`, and never appear in messages. Without a `[network]` section the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables work (also from a `.env` file). Basic authentication is supported; proxies requiring NTLM or Kerberos without a password are not.
 
 ### 3. Chatting with an agent
 
@@ -403,7 +418,7 @@ def report(folder: Annotated[str, "Folder with files"] = "data", *, ctx) -> str:
     return ctx.agent(f"Summarize the files {files} and save report.md", retry=1)
 ```
 
-Flows from a project's `.diy/flows/` are visible (by name, in `diy flow list`) when the folder is trusted, because they can run Python code. A file given by path always runs. For cron and the Task Scheduler keep API keys in `~/.diy/.env`.
+Flows from a project's `.diy/flows/` are visible (by name, in `diy flow list`) when the folder is trusted, because they can run Python code. A file given by path always runs. For cron and the Task Scheduler keep API keys in `~/.diy/.env` (the keyring is often out of their reach).
 
 ### 6. MCP server
 

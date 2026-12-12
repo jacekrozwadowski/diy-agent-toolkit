@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from diy_agent_toolkit import __version__
-from diy_agent_toolkit.core import config
+from diy_agent_toolkit.core import config, keystore
 from diy_agent_toolkit.core.errors import DiyError
 
 DIST_NAME = "diy-agent-toolkit"
@@ -28,6 +28,7 @@ EXTRAS = {
     "mcp": "serwery MCP i serwer diy mcp",
     "mistral": "dostawca Mistral AI",
     "pdf": "czytanie PDF (read_pdf)",
+    "keyring": "klucze w systemowym magazynie haseł",
 }
 
 OK, WARN, ERROR, INFO = "ok", "warn", "error", "info"
@@ -216,7 +217,41 @@ def _env_source(name: str, before: set[str], files: list[Path]) -> str:
     for path in files:
         if name in dotenv_values(path):
             return str(path)
+    if keystore.was_loaded(name):
+        return "magazyn haseł"
     return "zmienna środowiskowa"
+
+
+def check_keystore(report: Report) -> None:
+    """Magazyn haseł (F-35): czy działa i czy da się z niego czytać zapisane klucze."""
+    section = "Konfiguracja"
+    stored = keystore.names()
+    state = keystore.status()
+    if not state.installed:
+        if stored:
+            report.add(
+                section,
+                "Magazyn haseł",
+                ERROR,
+                f"klucze {', '.join(stored)} są w magazynie, a biblioteki keyring brak",
+                keystore.INSTALL_HINT,
+            )
+        return
+    if not state.available:
+        report.add(
+            section,
+            "Magazyn haseł",
+            ERROR if stored else INFO,
+            state.detail,
+            "Zapisuj klucze w ~/.diy/.env (diy keys move NAZWA --to env)." if stored else "",
+        )
+        return
+    detail = state.detail + (f" · zapisane: {', '.join(stored)}" if stored else "")
+    problem = keystore.problem()
+    if problem:
+        report.add(section, "Magazyn haseł", WARN, f"{detail} · {problem}")
+    else:
+        report.add(section, "Magazyn haseł", OK, detail)
 
 
 def check_config(report: Report, workspace: Path) -> config.Settings | None:
@@ -295,12 +330,22 @@ def check_profile(
         "Klucz API",
         (ERROR if required else WARN) if needed else INFO,
         f"zmienna {env} nie jest ustawiona",
-        f"Uruchom `diy init` albo dodaj {env}=... do ~/.diy/.env." if needed else "",
+        (
+            f"Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do ~/.diy/.env."
+            + keystore.missing_hint(env)
+        )
+        if needed
+        else "",
     )
     return not needed
 
 
-def check_network(report: Report, settings: config.Settings) -> None:
+def check_network(
+    report: Report,
+    settings: config.Settings,
+    env_before: set[str] | None = None,
+    env_files: list[Path] | None = None,
+) -> None:
     from diy_agent_toolkit.core.network import mask_url
 
     section = "Sieć"
@@ -309,6 +354,9 @@ def check_network(report: Report, settings: config.Settings) -> None:
         auth = net.proxy_auth()
         who = f", login {auth[0]} z {net.proxy_user_env}" if auth else ""
         report.add(section, "Proxy", OK, f"{mask_url(net.proxy)}{who}")
+        if auth and auth[1] and env_before is not None:
+            source = _env_source(net.proxy_password_env, env_before, env_files or [])
+            report.add(section, "Hasło do proxy", OK, f"{net.proxy_password_env} ({source})")
         if auth and not auth[1]:
             report.add(
                 section,
@@ -458,7 +506,8 @@ def run(
     if settings is None:
         check_dirs(report, workspace)
         return report
-    check_network(report, settings)
+    check_keystore(report)
+    check_network(report, settings, env_before, env_files)
     wanted = list(dict.fromkeys(profiles))
     if all_profiles:
         builtin = config.builtin_profiles()

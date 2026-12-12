@@ -9,6 +9,8 @@ Kolejność (późniejsze nadpisuje wcześniejsze):
 Klucze API nie są zapisywane w plikach TOML (N-20). Profil wskazuje tylko nazwę zmiennej
 środowiskowej (``api_key_env``), a jej wartość pochodzi ze środowiska albo z plików ``.env``:
 ``<workspace>/.env`` i ``~/.diy/.env``. Zmienne ustawione w środowisku mają pierwszeństwo.
+Na końcu (F-35, dodatek ``[keyring]``) brakujące wartości pochodzą z systemowego magazynu
+haseł (moduł ``keystore``).
 """
 
 from __future__ import annotations
@@ -248,8 +250,11 @@ def builtin_profiles() -> dict[str, Profile]:
 
 
 def load_env_files(workspace: Path | None = None) -> list[Path]:
-    """Wczytuje ``.env`` z workspace i z ``~/.diy``. Nie nadpisuje istniejących zmiennych."""
+    """Wczytuje ``.env`` z workspace i z ``~/.diy``, a potem brakujące klucze z magazynu
+    haseł (F-35). Nie nadpisuje istniejących zmiennych. Zwraca wczytane pliki ``.env``."""
     from dotenv import load_dotenv
+
+    from diy_agent_toolkit.core import keystore
 
     loaded: list[Path] = []
     candidates = []
@@ -260,6 +265,7 @@ def load_env_files(workspace: Path | None = None) -> list[Path]:
         if path.is_file():
             load_dotenv(path, override=False)
             loaded.append(path)
+    keystore.load_into_environ()
     return loaded
 
 
@@ -417,3 +423,14 @@ def save_env_value(key: str, value: str, path: Path | None = None) -> Path:
     # Cudzysłowy chronią znaki specjalne w hasłach (#, spacje, =).
     set_key(str(target), key, value, quote_mode="always")
     return target
+
+
+def remove_env_value(key: str, path: Path | None = None) -> bool:
+    """Usuwa ``KEY`` z pliku .env (domyślnie ``~/.diy/.env``). Zwraca True, gdy był."""
+    from dotenv import dotenv_values, unset_key
+
+    target = path or diy_home() / ENV_FILE
+    if not target.is_file() or key not in dotenv_values(target):
+        return False
+    unset_key(str(target), key, quote_mode="always")
+    return True

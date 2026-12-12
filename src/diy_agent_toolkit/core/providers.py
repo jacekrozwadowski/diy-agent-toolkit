@@ -49,10 +49,13 @@ def require_api_key(profile: Profile) -> str | None:
     require_package(profile)
     key = profile.api_key()
     if profile.provider in DEFAULT_KEY_ENV and not key:
-        env = profile.key_env()
+        from diy_agent_toolkit.core import keystore
+
+        env = profile.key_env() or ""
         raise ConfigError(
             f"Brak klucza API: zmienna {env} nie jest ustawiona.",
-            hint=f"Uruchom `diy init` albo dodaj {env}=... do pliku .env.",
+            hint=f"Uruchom `diy init`, `diy keys set {env}` albo dodaj {env}=... do pliku .env."
+            + keystore.missing_hint(env),
         )
     return key
 

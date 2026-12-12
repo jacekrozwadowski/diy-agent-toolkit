@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 import typer
 
 from diy_agent_toolkit.cli._common import guarded
-from diy_agent_toolkit.core import config
+from diy_agent_toolkit.core import config, keystore
 from diy_agent_toolkit.core.errors import ConfigError
 from diy_agent_toolkit.core.network import NetworkSettings, validate_network
 
@@ -25,6 +25,11 @@ class Kind(StrEnum):
     ollama = "ollama"
     lmstudio = "lmstudio"
     compatible = "compatible"
+
+
+class Store(StrEnum):
+    keyring = "keyring"
+    env = "env"
 
 
 PRESET_LABELS = {
@@ -152,6 +157,51 @@ def _choose_provider(interactive: bool) -> Kind:
         print("Podaj numer z listy.")
 
 
+def _key_location(name: str) -> str | None:
+    """Gdzie jest teraz klucz: magazyn haseł, ~/.diy/.env albo gdzie indziej (None)."""
+    from dotenv import dotenv_values
+
+    if keystore.was_loaded(name):
+        return keystore.KEYRING
+    env_path = config.diy_home() / config.ENV_FILE
+    if env_path.is_file() and name in dotenv_values(env_path):
+        return keystore.ENV
+    return None
+
+
+def _choose_store(store: Store | None, interactive: bool, current: str | None = None) -> str:
+    """Gdzie zapisać klucz i hasło do proxy (F-35): magazyn haseł albo ~/.diy/.env.
+
+    ``current`` to obecne miejsce pozostawionego klucza: wtedy Enter niczego nie zmienia."""
+    state = keystore.status()
+    if store is not None:
+        if store == Store.keyring and not state.available:
+            raise ConfigError(
+                f"Nie można zapisać w magazynie haseł: {state.detail}.",
+                hint=keystore.INSTALL_HINT
+                if not state.installed
+                else "Użyj --store env (zapis w ~/.diy/.env).",
+            )
+        return store.value
+    if not state.available or not interactive:
+        # Bez pytań (skrypty, --yes) zostaje plik .env, jak w wersji 1.0.
+        return keystore.ENV
+    env_path = config.diy_home() / config.ENV_FILE
+    now = {keystore.KEYRING: "1", keystore.ENV: "2"}.get(current or "", "")
+    mark = {"1": "", "2": ""} | ({now: " (teraz)"} if now else {})
+    print("Gdzie trzymać klucz?" if current else "Gdzie zapisać klucz?")
+    print(f"  1. systemowy magazyn haseł: {state.detail}{mark['1']}")
+    print(f"  2. plik {env_path} (działa też z crona i Harmonogramu zadań){mark['2']}")
+    default = now or "1"
+    while True:
+        answer = input(f"Numer [{default}]: ").strip() or default
+        if answer in ("1", "keyring"):
+            return keystore.KEYRING
+        if answer in ("2", "env"):
+            return keystore.ENV
+        print("Podaj 1 albo 2.")
+
+
 @guarded
 def init(
     provider: Annotated[
@@ -185,6 +235,18 @@ def init(
             help="Klucz API (lepiej podać interaktywnie, żeby nie trafił do historii powłoki).",
         ),
     ] = None,
+    store: Annotated[
+        Store | None,
+        typer.Option(
+            "--store",
+            help=(
+                "Gdzie zapisać klucz i hasło do proxy: keyring (systemowy magazyn haseł, "
+                "dodatek \\[keyring]) albo env (~/.diy/.env). Bez opcji kreator pyta; "
+                "z --yes zapisuje w .env."
+            ),
+            show_default=False,
+        ),
+    ] = None,
     no_test: Annotated[bool, typer.Option("--no-test", help="Pomiń test połączenia.")] = False,
     yes: Annotated[
         bool,
@@ -210,7 +272,7 @@ def init(
         str | None,
         typer.Option(
             "--proxy-user",
-            help="Login do proxy (zapis w ~/.diy/.env).",
+            help="Login do proxy (zapis tam, gdzie klucz: --store).",
             rich_help_panel="Sieć i proxy",
         ),
     ] = None,
@@ -238,7 +300,8 @@ def init(
         ),
     ] = None,
 ) -> int:
-    """Tworzy lub uzupełnia ~/.diy/config.toml i zapisuje klucz API w ~/.diy/.env."""
+    """Tworzy lub uzupełnia ~/.diy/config.toml i zapisuje klucz API w ~/.diy/.env
+    albo w systemowym magazynie haseł."""
     from diy_agent_toolkit.core import providers
 
     interactive = not yes and sys.stdin.isatty()
@@ -296,15 +359,25 @@ def init(
         ca_bundle=ca_bundle,
     )
 
-    if key_value and key_env:
-        env_path = config.save_env_value(key_env, key_value)
-        os.environ[key_env] = key_value
-        print(f"Klucz zapisany w {env_path}")
-    for env_name, value in secrets.items():
-        env_path = config.save_env_value(env_name, value)
-        os.environ[env_name] = value
-    if secrets:
-        print(f"Login i hasło do proxy zapisane w {env_path}")
+    if (key_value and key_env) or secrets:
+        where_to = _choose_store(store, interactive)
+        if key_value and key_env:
+            where = keystore.store_secret(key_env, key_value, where_to)
+            print(f"Klucz zapisany w {where}")
+        for env_name, value in secrets.items():
+            where = keystore.store_secret(env_name, value, where_to)
+        if secrets:
+            print(f"Login i hasło do proxy zapisane w {where}")
+    elif key_env and os.environ.get(key_env):
+        # Pozostawiony klucz: kreator pyta, gdzie go trzymać (Enter = bez zmian), a
+        # `--store` przenosi go bez pytania.
+        current = _key_location(key_env)
+        ask = interactive and current is not None and keystore.status().available
+        if store is not None or ask:
+            target = _choose_store(store, interactive, current)
+            if target != current:
+                where = keystore.store_secret(key_env, os.environ[key_env], target)
+                print(f"Klucz {key_env} przeniesiony do: {where}")
 
     cfg_path = config.save_user_profile(profile)
     print(f"Profil {name!r} zapisany w {cfg_path} jako domyślny.")

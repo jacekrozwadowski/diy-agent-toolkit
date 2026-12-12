@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Klucze w magazynie haseł
+- Dodatek `[keyring]` (F-35): klucze API oraz login i hasło do proxy w systemowym magazynie haseł (Menedżer poświadczeń Windows, Pęk kluczy macOS, Secret Service w Linuksie). Kolejność odczytu: zmienna środowiskowa, `.env`, magazyn haseł; dotychczasowe pliki `.env` działają bez zmian. `diy init` pyta, gdzie zapisać klucz (`--store keyring|env`; z `--yes` domyślnie `.env`). Nowe polecenie `diy keys` (lista ze źródłem i użyciem, bez wartości; `set`, `move --to keyring|env`, `delete`). `diy doctor` pokazuje stan magazynu oraz źródło klucza i hasła do proxy. Gdy magazyn jest niedostępny (np. cron), komunikat o brakującym kluczu podpowiada przeniesienie go do `.env`; `DIY_KEYRING=0` wyłącza odczyt z magazynu.
+
 ### Kalkulator kosztów
 - `/cost` w czacie i `diy cost` (F-09): tokeny wejścia, wyjścia i z cache oraz koszt w USD, osobno dla każdego profilu i modelu, a w czacie także dla bieżącej rozmowy. Zapis każdego wywołania modelu (czat, `diy run`, przepływy, serwer MCP, podagenci, `diy new --opis`) w `~/.diy/threads.sqlite` (tabela `diy_usage`: czas, dzień, wątek, źródło, profil, model, tokeny). Ceny w `config.toml` w sekcji `[prices."<model>"]` (`input`, `output`, `cache_read`, `cache_write`, USD za 1 mln tokenów), bez wbudowanej tabeli cen. Gdy serwer nie podaje zużycia, wynik to „brak danych”, a nie zero. Reset liczników `/cost reset [profil]` i `diy cost reset [-p profil]`: koszt liczony od resetu, historia zostaje (`diy cost --all`, `/cost all`); `diy cost --json` dla skryptów.
 

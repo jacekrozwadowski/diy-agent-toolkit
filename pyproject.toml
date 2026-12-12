@@ -73,9 +73,15 @@ pdf = [
     "pypdfium2>=4.30,<6",
     "pdfplumber>=0.11,<0.12",
 ]
+# Klucze API i hasło do proxy w systemowym magazynie haseł (F-35): Menedżer poświadczeń
+# Windows, Pęk kluczy macOS, Secret Service w Linuksie. Czysty Python (na Windows
+# pywin32-ctypes, w Linuksie SecretStorage z jeepney i cryptography: gotowe wheele).
+keyring = [
+    "keyring>=25,<26",
+]
 # Wszystkie dodatki naraz.
 all = [
-    "diy-agent-toolkit[mcp,mistral,pdf]",
+    "diy-agent-toolkit[mcp,mistral,pdf,keyring]",
 ]
 dev = [
     "langchain-mcp-adapters>=0.3,<0.4",
@@ -84,6 +90,7 @@ dev = [
     "cryptography>=43",
     "pypdfium2>=4.30,<6",
     "pdfplumber>=0.11,<0.12",
+    "keyring>=25,<26",
     "pytest>=8",
     "pytest-cov>=5",
     "ruff>=0.8",

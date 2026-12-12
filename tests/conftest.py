@@ -107,8 +107,21 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     for var in list(os.environ):
         if var.lower().endswith("_proxy") or var in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
             monkeypatch.delenv(var, raising=False)
-    for var in ("DIY_PROXY_USER", "DIY_PROXY_PASSWORD"):
+    for var in ("DIY_PROXY_USER", "DIY_PROXY_PASSWORD", "DIY_MCP_TOKEN", "DIY_KEYRING"):
         monkeypatch.delenv(var, raising=False)
+    # Testy nigdy nie dotykają prawdziwego magazynu haseł (F-35): domyślnie magazyn jest
+    # "niedostępny", a testy magazynu używają fixtury memory_keyring.
+    try:
+        import keyring.core
+        from keyring.backends import fail
+    except ImportError:  # pragma: no cover - keyring jest w [dev]
+        pass
+    else:
+        monkeypatch.setattr(keyring.core, "_keyring_backend", fail.Keyring())
+    from diy_agent_toolkit.core import keystore
+
+    monkeypatch.setattr(keystore, "_loaded", set())
+    monkeypatch.setattr(keystore, "_problem", None)
     yield home
     # Połączenia kalkulatora kosztów (F-09) do pliku z tymczasowego DIY_HOME.
     from diy_agent_toolkit.core import usage
@@ -123,3 +136,39 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ws.mkdir()
     monkeypatch.chdir(ws)
     return ws
+
+
+class MemoryKeyring:
+    """Magazyn haseł w pamięci (zamiast Menedżera poświadczeń, Pęku kluczy, Secret Service)."""
+
+    def __init__(self) -> None:
+        self.data: dict[tuple[str, str], str] = {}
+        self.fail = False
+
+
+@pytest.fixture
+def memory_keyring(monkeypatch: pytest.MonkeyPatch) -> MemoryKeyring:
+    import keyring.core
+    from keyring.backend import KeyringBackend
+    from keyring.errors import KeyringError, PasswordDeleteError
+
+    store = MemoryKeyring()
+
+    class _Backend(KeyringBackend):
+        priority = 1  # type: ignore[assignment]
+
+        def get_password(self, service: str, username: str) -> str | None:
+            if store.fail:
+                raise KeyringError("magazyn zablokowany")
+            return store.data.get((service, username))
+
+        def set_password(self, service: str, username: str, password: str) -> None:
+            store.data[(service, username)] = password
+
+        def delete_password(self, service: str, username: str) -> None:
+            if (service, username) not in store.data:
+                raise PasswordDeleteError(username)
+            del store.data[(service, username)]
+
+    monkeypatch.setattr(keyring.core, "_keyring_backend", _Backend())
+    return store

@@ -16,6 +16,7 @@ from diy_agent_toolkit.cli import (
     doctor_cmd,
     flow_cmd,
     init_cmd,
+    keys_cmd,
     mcp_cmd,
     new_cmd,
     run_cmd,
@@ -64,6 +65,7 @@ app.add_typer(tools_cmd.app, name="tools")
 app.add_typer(flow_cmd.app, name="flow")
 app.add_typer(mcp_cmd.app, name="mcp")
 app.add_typer(cost_cmd.app, name="cost")
+app.add_typer(keys_cmd.app, name="keys")
 
 
 def _version(value: bool) -> None:

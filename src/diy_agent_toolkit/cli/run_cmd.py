@@ -120,11 +120,12 @@ def run(
     add_dir: AddDirOpt = None,
     add_dir_write: AddDirWriteOpt = None,
 ) -> int:
-    from diy_agent_toolkit.core import config, mentions, providers
+    from diy_agent_toolkit.core import config, mentions, providers, usage
     from diy_agent_toolkit.core.builder import pick_profile, resolve
     from diy_agent_toolkit.core.factory import build_agent
     from diy_agent_toolkit.core.runner import ToolCall, run_task
 
+    usage.set_source("run")  # kalkulator kosztów (F-09); przepływ zmienia na "flow"
     if _is_flow_ref(args, workspace_opt, bool(inputs) or input_file is not None):
         from diy_agent_toolkit.cli.flow_cmd import run_flow_cli
 

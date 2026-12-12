@@ -110,6 +110,11 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     for var in ("DIY_PROXY_USER", "DIY_PROXY_PASSWORD"):
         monkeypatch.delenv(var, raising=False)
     yield home
+    # Połączenia kalkulatora kosztów (F-09) do pliku z tymczasowego DIY_HOME.
+    from diy_agent_toolkit.core import usage
+
+    usage.close_shared_stores()
+    usage.set_source("")
 
 
 @pytest.fixture

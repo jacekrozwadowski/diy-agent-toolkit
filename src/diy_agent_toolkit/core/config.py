@@ -23,6 +23,7 @@ from typing import Any
 from diy_agent_toolkit.core.errors import ConfigError
 from diy_agent_toolkit.core.network import NetworkSettings, network_from_dict
 from diy_agent_toolkit.core.security import SecuritySettings, security_from_config
+from diy_agent_toolkit.core.usage import Price, prices_from_dict
 
 CONFIG_FILE = "config.toml"
 ENV_FILE = ".env"
@@ -180,6 +181,8 @@ class Settings:
     security: SecuritySettings = field(default_factory=SecuritySettings)
     # Sekcja [agents]: głębokość i kroki podagentów (F-19).
     agents: AgentLimits = field(default_factory=AgentLimits)
+    # Sekcja [prices."<model>"]: ceny w USD za 1 mln tokenów (F-09, kalkulator kosztów).
+    prices: Mapping[str, Price] = field(default_factory=dict)
 
     def profile(self, name: str | None = None) -> Profile:
         """Zwraca profil o podanej nazwie albo domyślny."""
@@ -266,6 +269,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
     default_profile = "openai"
     network = NetworkSettings()
     limits = AgentLimits()
+    prices: dict[str, Price] = {}
     sources: list[Path] = []
     mcp: dict[str, dict[str, Mapping[str, Any]]] = {"user": {}, "project": {}}
     mcp_server: dict[str, Mapping[str, Any]] = {"user": {}, "project": {}}
@@ -286,6 +290,8 @@ def load_settings(workspace: Path | None = None) -> Settings:
         if not isinstance(raw_server, dict):
             raise ConfigError(f"W pliku {path} sekcja [mcp_server] ma zły format.")
         mcp_server[scope] = raw_server
+        if "prices" in data:
+            prices = prices_from_dict(data["prices"], path, prices)
         if "agents" in data:
             limits = _agent_limits(data["agents"], path, limits)
         if "default_profile" in data:
@@ -320,6 +326,7 @@ def load_settings(workspace: Path | None = None) -> Settings:
         project_mcp_server=mcp_server["project"],
         security=security,
         agents=limits,
+        prices=prices,
     )
 
 

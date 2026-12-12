@@ -159,9 +159,10 @@ def run_flow_cli(
     quiet: bool = False,
 ) -> int:
     """Wspólna część ``diy run plik.yaml`` i ``diy flow run`` (F-54, F-55)."""
-    from diy_agent_toolkit.core import config
+    from diy_agent_toolkit.core import config, usage
     from diy_agent_toolkit.core.flow_runner import FlowEngine
 
+    usage.set_source("flow")  # kalkulator kosztów (F-09)
     workspace = _workspace(workspace_opt)
     values = parse_inputs(inputs, input_file)
     config.load_env_files(workspace)

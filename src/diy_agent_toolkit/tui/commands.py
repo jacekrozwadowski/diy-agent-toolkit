@@ -16,6 +16,7 @@ COMMANDS: dict[str, str] = {
     "/model [nazwa]": "pokaż model albo zmień: nazwa profilu lub modelu",
     "/tools": "narzędzia agenta (* = wymaga zatwierdzenia)",
     "/agents": "dostępni agenci",
+    "/cost [reset|all]": "zużycie tokenów i koszt (reset: liczenie od zera, all: od początku)",
     "/new": "nowa rozmowa",
     "/resume [id]": "wznów zapisaną rozmowę (bez id: lista)",
     "/copy [all|kod]": "skopiuj ostatnią odpowiedź (all: całą rozmowę, kod: ostatni blok kodu)",
@@ -130,6 +131,36 @@ def model_text(session: ChatSession) -> str:
         f"Profile: {profiles}\n"
         "Zmiana: /model <profil> albo /model <nazwa-modelu> (w bieżącym profilu)."
     )
+
+
+def cost_text(session: ChatSession, arg: str) -> str:
+    """``/cost``: tokeny i koszt każdego profilu od resetu oraz bieżącej rozmowy (F-09)."""
+    from diy_agent_toolkit.core import usage
+
+    store = usage.shared_store(session.store.path)
+    prices = session.settings.prices
+    head, _, rest = arg.strip().partition(" ")
+    what = head.lower()
+    if what == "reset":
+        profile = rest.strip() or None
+        if profile is not None and profile not in session.settings.profiles:
+            return f"Nie ma profilu {profile!r}. Użycie: /cost reset [profil]"
+        store.reset(profile)
+        scope = f"profilu {profile}" if profile else "wszystkich profili"
+        return f"Liczniki {scope} wyzerowane. Historia zostaje (diy cost --all)."
+    if what not in ("", "all"):
+        return "Użycie: /cost, /cost all albo /cost reset [profil]."
+    rows = store.totals(all_time=what == "all")
+    thread_rows = store.thread_totals(session.thread_id)
+    lines = usage.report_lines(rows, prices, thread_rows=thread_rows)
+    current = (session.profile.name, session.profile.model)
+    if current not in {(r.profile, r.model) for r in rows}:
+        when = "" if what == "all" else " od ostatniego resetu"
+        lines.append(
+            f"Bieżący profil {current[0]} · {current[1]}: brak wywołań{when} "
+            "(pojawi się po pierwszej odpowiedzi modelu)."
+        )
+    return "\n".join(lines)
 
 
 def switch_model(session: ChatSession, arg: str) -> str:

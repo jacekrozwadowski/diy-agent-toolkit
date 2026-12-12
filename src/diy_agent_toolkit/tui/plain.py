@@ -235,6 +235,12 @@ class PlainChat:
             con.print(escape(commands.agents_text(s)))
         elif name == "/tools":
             con.print(escape(commands.tools_text(s)))
+        elif name == "/cost":
+            try:
+                text = commands.cost_text(s, arg)
+            except Exception as exc:
+                text = self.format_error(exc, s)
+            con.print(escape(text))
         elif name == "/model":
             try:
                 text = commands.switch_model(s, arg) if arg else commands.model_text(s)

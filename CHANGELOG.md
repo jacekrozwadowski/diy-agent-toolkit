@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Kalkulator kosztów
+- `/cost` w czacie i `diy cost` (F-09): tokeny wejścia, wyjścia i z cache oraz koszt w USD, osobno dla każdego profilu i modelu, a w czacie także dla bieżącej rozmowy. Zapis każdego wywołania modelu (czat, `diy run`, przepływy, serwer MCP, podagenci, `diy new --opis`) w `~/.diy/threads.sqlite` (tabela `diy_usage`: czas, dzień, wątek, źródło, profil, model, tokeny). Ceny w `config.toml` w sekcji `[prices."<model>"]` (`input`, `output`, `cache_read`, `cache_write`, USD za 1 mln tokenów), bez wbudowanej tabeli cen. Gdy serwer nie podaje zużycia, wynik to „brak danych”, a nie zero. Reset liczników `/cost reset [profil]` i `diy cost reset [-p profil]`: koszt liczony od resetu, historia zostaje (`diy cost --all`, `/cost all`); `diy cost --json` dla skryptów.
+
 ### Podagenci i skille
 - Zagnieżdżeni podagenci (F-19): podagent może mieć własnych podagentów (A → A1 → A1a). Każdy poziom to pełny agent (`CompiledSubAgent` deepagents) z własnymi narzędziami, skillami, modelem, dziennikiem i zgodami w czacie. Cykl w definicjach i zbyt głębokie zagnieżdżenie to błąd konfiguracji ze wskazaniem ścieżki. Nowa sekcja `[agents]`: `max_depth` (domyślnie 3) i `max_steps` (limit kroków podagenta, domyślnie 100). Kroki podagentów w czacie z wcięciem według poziomu, drzewo podagentów w `/agents` i `diy tools list` (także `--json`), cykle i głębokość w `diy doctor`. Zgody przepływu (`approve`) obowiązują na każdym poziomie.
 - Uprawnienia podagenta z jego pliku (F-23): `read_only` i `approve` z definicji podagenta działają na jego narzędzia; `read_only` i zgody agenta wywołującego obowiązują też podagentów, więc podagent nigdy nie ma szerszych uprawnień.

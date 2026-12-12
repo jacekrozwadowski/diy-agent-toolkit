@@ -368,6 +368,11 @@ class ChatApp(App[None]):
             self.note(commands.agents_text(session))
         elif name == "/tools":
             self.note(commands.tools_text(session))
+        elif name == "/cost":
+            try:
+                self.note(commands.cost_text(session, arg))
+            except Exception as exc:
+                self.note(self._format_error(exc, session), "error")
         elif name == "/model":
             if not arg:
                 self.note(commands.model_text(session))

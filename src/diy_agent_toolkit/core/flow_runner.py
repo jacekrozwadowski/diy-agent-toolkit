@@ -601,15 +601,19 @@ class FlowEngine:
 
     def _run_agent(self, step: Step, prompt: str, record: dict[str, Any]) -> Any:
         from diy_agent_toolkit.core import providers
-        from diy_agent_toolkit.core.builder import pick_profile, resolve
-        from diy_agent_toolkit.core.factory import build_agent
+        from diy_agent_toolkit.core.builder import iter_levels, map_levels, pick_profile, resolve
+        from diy_agent_toolkit.core.factory import AgentOptions, build_agent
         from diy_agent_toolkit.core.runner import run_task
 
         resolved = resolve(self.registry, step.target)
         if step.tools is not None:
             resolved = replace(resolved, tools=tuple(self.registry.select_tools(step.tools)))
         if step.skills is not None:
-            resolved = replace(resolved, skills=tuple(self.registry.select_skills(step.skills)))
+            resolved = replace(
+                resolved,
+                skills=tuple(self.registry.select_skills(step.skills)),
+                skills_restricted=True,
+            )
         flow = self._flow
         profile = pick_profile(
             self.settings,
@@ -622,26 +626,34 @@ class FlowEngine:
             settings=self.settings,
             model_factory=self._chat_model,
             read_only=step.read_only,
+            approval=True,
             log_source="flow",
             pdf_mode=profile.pdf_mode(),
         )
         patterns = self._approvals(step)
-        need = [t for t in resolved.approval_tools() if not _approved(t, patterns)]
-        # Komendy powłoki (F-41): approve: [shell] daje zgodę na wszystkie, bez niej
-        # działają tylko komendy z listy dozwolonych; przepływ nie przerywa się na nich.
-        shell_mode = "allowlist" if SHELL_TOOL in need else "all"
-        need = [t for t in need if t not in (SHELL_TOOL, "execute")]
-        if options.read_only:
-            need = [t for t in need if t not in _WRITE_TOOLS]
-        granted = [t for t in resolved.approval_tools() if t not in need]
-        if options.read_only:
-            granted = [t for t in granted if t not in _WRITE_TOOLS]
-        options = replace(
-            options,
-            approval_tools=tuple(need),
-            shell_mode=shell_mode,
-            system_prompt=options.system_prompt + flow_prompt(granted),
-        )
+
+        def apply_approvals(level: AgentOptions) -> AgentOptions:
+            # Zgody przepływu działają na każdym poziomie podagentów (F-19, F-23).
+            tools = level.approval_tools
+            need = [t for t in tools if not _approved(t, patterns)]
+            # Komendy powłoki (F-41): approve: [shell] daje zgodę na wszystkie, bez niej
+            # działają tylko komendy z listy dozwolonych; przepływ nie przerywa się na nich.
+            shell_mode = "allowlist" if SHELL_TOOL in need else "all"
+            need = [t for t in need if t not in (SHELL_TOOL, "execute")]
+            if level.read_only:
+                need = [t for t in need if t not in _WRITE_TOOLS]
+            granted = [t for t in tools if t not in need]
+            if level.read_only:
+                granted = [t for t in granted if t not in _WRITE_TOOLS]
+            return replace(
+                level,
+                approval_tools=tuple(need),
+                shell_mode=shell_mode,
+                system_prompt=level.system_prompt + flow_prompt(granted),
+            )
+
+        options = map_levels(options, apply_approvals)
+        need = any(level.approval_tools for level in iter_levels(options))
         checkpointer = None
         if need:
             from langgraph.checkpoint.memory import InMemorySaver

@@ -260,12 +260,24 @@ Plik agenta (wszystkie pola opcjonalne):
 description = "Analizuje dane sprzedażowe"
 prompt = "Odpowiadaj tabelą. Kwoty podawaj w złotych."
 tools = ["kurs_walut", "fetch__*"]   # brak pola = wszystkie narzędzia, [] = żadne
-skills = ["raport-tygodniowy"]       # brak pola = wszystkie skille
+skills = ["raport-tygodniowy"]       # brak pola = wszystkie skille; z polem agent czyta tylko te
 subagents = ["badacz"]               # inni agenci, którym ten agent zleca podzadania
 profile = "ollama"                   # albo model = "..."
 read_only = true
 approve = ["kurs_walut"]             # dodatkowe narzędzia wymagające zgody w czacie
 ```
+
+**Podagenci** to zwykli agenci z własnych plików, więc mogą mieć swoich podagentów (np. `analityk → badacz → czytelnik`). Każdy poziom ma własne narzędzia, skille, model, `read_only` i `approve` ze swojego pliku, ale nigdy szersze uprawnienia niż agent, który go wywołuje: `read_only` i zgody agenta wywołującego obowiązują też jego podagentów. W czacie zgoda jest potrzebna na każdym poziomie, a kroki podagentów są pokazane z wcięciem. `/agents` i `diy tools list` pokazują drzewo podagentów. Cykl (`a → b → a`) i zbyt głębokie zagnieżdżenie to błąd konfiguracji ze wskazaniem ścieżki; `diy doctor` je pokazuje. Limity ustawia się w `config.toml`:
+
+```toml
+[agents]
+max_depth = 3       # poziomy podagentów pod agentem głównym (domyślnie 3)
+max_steps = 100     # limit kroków jednego podagenta w jednym zadaniu (domyślnie 100)
+```
+
+Każdy poziom ma własny kontekst, więc głębokie drzewa zużywają więcej tokenów.
+
+**Izolacja skilli:** agent z polem `skills` może czytać tylko pliki swoich skilli. Dotyczy to wszystkich narzędzi plikowych (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), skilli projektu w `.diy/skills/` w katalogu roboczym, skilli użytkownika z `~/.diy/skills/` (także gdy `[access]` udostępnia `~/.diy`) i skilli innych agentów i podagentów. Ścieżki są sprawdzane po rozwiązaniu `..` i symlinków, a na Windows bez rozróżniania wielkości liter. To nie jest izolacja, gdy agent ma powłokę (`[shell]`): komenda może przeczytać każdy plik, do którego masz dostęp. Własne narzędzia z `.diy/tools/` też działają z Twoimi uprawnieniami.
 
 **Serwery MCP** (wymagają `pip install "diy-agent-toolkit[mcp]"`) podłącza się w `config.toml`; ich narzędzia mają nazwy `<serwer>__<narzędzie>`:
 

@@ -83,11 +83,23 @@ def _listing(registry: Registry) -> dict[str, Any]:
         {"name": s.name, "scope": s.scope, "description": s.description, "path": str(s.path)}
         for s in sorted(registry.skills.values(), key=lambda s: s.name)
     ]
+    from diy_agent_toolkit.core.builder import tree_data, tree_lines, try_resolve
+
     agents = []
     for name in registry.agent_names():
         a = registry.agent(name)
+        resolved, error = try_resolve(registry, name) if a.subagents else (None, None)
         agents.append(
-            {"name": a.name, "scope": a.scope, "description": a.description, "source": a.source}
+            {
+                "name": a.name,
+                "scope": a.scope,
+                "description": a.description,
+                "source": a.source,
+                # Drzewo podagentów (F-19); błąd konfiguracji, np. cykl.
+                "subagents": tree_data(resolved) if resolved else [],
+                "tree": tree_lines(resolved) if resolved else [],
+                "error": error,
+            }
         )
     servers = []
     for server in registry.mcp_servers.values():
@@ -141,7 +153,12 @@ def list_cmd(
 
     rows = [(a["name"], a["scope"], _short(a["description"])) for a in data["agents"]]
     print(f"\nAgenci ({len(rows)}):")
-    print("\n".join(_table(rows)))
+    for line, agent in zip(_table(rows), data["agents"], strict=True):
+        print(line)
+        for sub in agent["tree"]:
+            print(f"  {sub}")
+        if agent["error"]:
+            print(f"    ! {agent['error']}")
 
     if data["mcp_servers"]:
         rows = []

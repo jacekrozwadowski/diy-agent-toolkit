@@ -58,6 +58,8 @@ class AssistantMessage:
 class ToolStarted:
     call: ToolCall
     call_id: str
+    # Poziom agenta: 0 = agent główny, 1 = jego podagent, 2 = podagent podagenta (F-19).
+    depth: int = 0
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,7 @@ class ToolFinished:
     call_id: str
     output: str
     error: bool = False
+    depth: int = 0
 
     def preview(self, limit: int = RESULT_PREVIEW) -> str:
         text = " ".join(self.output.split())
@@ -101,6 +104,22 @@ Event = (
     | FilesAttached
 )
 EventCallback = Callable[[Event], None]
+
+
+def namespace_depth(namespace: Any) -> int:
+    """Poziom podagenta ze ścieżki podgrafu LangGraph: każdy ``tools:…`` to jeden poziom."""
+    return sum(1 for part in namespace or () if str(part).startswith("tools:"))
+
+
+def subagent_preview(call: ToolCall, limit: int = 80) -> str | None:
+    """Opis wywołania podagenta (narzędzie ``task``) do listy kroków."""
+    if call.name != "task":
+        return None
+    who = str(call.args.get("subagent_type") or "?")
+    what = " ".join(str(call.args.get("description") or "").split())
+    if len(what) > limit:
+        what = what[: limit - 1] + "…"
+    return f"podagent {who}: {what}" if what else f"podagent {who}"
 
 
 # --- zatwierdzanie -------------------------------------------------------------------
@@ -546,6 +565,7 @@ class ChatSession:
                     continue
                 namespace, mode, data = item
                 top_level = not namespace
+                depth = namespace_depth(namespace)
                 if mode == "messages":
                     message, meta = data
                     if (
@@ -593,6 +613,7 @@ class ChatSession:
                                     ToolStarted(
                                         ToolCall(call["name"], dict(call.get("args") or {})),
                                         call_id,
+                                        depth,
                                     )
                                 )
                         elif isinstance(message, ToolMessage):
@@ -606,6 +627,7 @@ class ChatSession:
                                     call_id=key,
                                     output=str(message.text),
                                     error=getattr(message, "status", "") == "error",
+                                    depth=depth,
                                 )
                             )
         except KeyboardInterrupt:

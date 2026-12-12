@@ -104,12 +104,20 @@ def tools_text(session: ChatSession) -> str:
 
 
 def agents_text(session: ChatSession) -> str:
+    from diy_agent_toolkit.core.builder import tree_lines, try_resolve
+
     lines = []
     for name in session.registry.agent_names():
         definition = session.registry.agent(name)
         mark = "●" if name == session.agent_name else " "
         about = definition.description or "(bez opisu)"
         lines.append(f"{mark} {name}  {about}")
+        if definition.subagents:
+            # Drzewo podagentów (F-19).
+            resolved, error = try_resolve(session.registry, name)
+            lines += [f"  {line}" for line in tree_lines(resolved)] if resolved else []
+            if error:
+                lines.append(f"    ! {error}")
     lines.append("")
     lines.append("Inny agent: diy chat --agent <nazwa>. Nowy: diy new agent <nazwa>.")
     return "\n".join(lines)

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from diy_agent_toolkit.core.security import SHELL_TOOL, SecuritySettings
+from diy_agent_toolkit.core.security import SHELL_TOOL, SecuritySettings, SkillGuard
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -58,18 +58,6 @@ _SCOPE_TAGS = {"użytkownik": ("user", "Użytkownika"), "projekt": ("project", "
 
 
 @dataclass(frozen=True)
-class SubagentSpec:
-    """Podagent wywoływany narzędziem ``task`` (F-13)."""
-
-    name: str
-    description: str
-    system_prompt: str
-    tools: tuple[Any, ...] = ()
-    skills: tuple[SkillEntry, ...] = ()
-    model: Any | None = None
-
-
-@dataclass(frozen=True)
 class AgentOptions:
     """Ustawienia agenta niezależne od modelu."""
 
@@ -93,6 +81,33 @@ class AgentOptions:
     log_source: str = "run"
     # Jak model czyta PDF-y (F-18): "model" (read_file) albo "text" (read_pdf).
     pdf_mode: str = "model"
+    # Izolacja skilli (F-43): ``None`` = agent bez pola skills widzi wszystkie.
+    skill_guard: SkillGuard | None = None
+    # Podagent (F-19): graf wbudowany w agenta wywołującego, bez własnego checkpointera.
+    nested: bool = False
+    # Część ścieżki wirtualnego katalogu skilli: /.diy-skills/<skill_prefix>/...
+    skill_prefix: str = "main"
+
+
+@dataclass(frozen=True)
+class SubagentSpec:
+    """Podagent wywoływany narzędziem ``task`` (F-13): pełny agent z własnymi opcjami (F-19)."""
+
+    name: str
+    description: str
+    options: AgentOptions
+    # ``None`` = ten sam model co agent wywołujący.
+    model: Any | None = None
+    # Limit kroków grafu podagenta w jednym zadaniu ([agents] max_steps).
+    max_steps: int = 100
+
+    @property
+    def tools(self) -> tuple[Any, ...]:
+        return self.options.tools
+
+    @property
+    def skills(self) -> tuple[SkillEntry, ...]:
+        return self.options.skills
 
 
 def build_permissions(read_only: bool, security: SecuritySettings | None = None) -> list[Any]:
@@ -195,7 +210,9 @@ def pdf_tool(workspace: Path, options: AgentOptions) -> Any:
             target = resolve_virtual(file_path, workspace, options.security)
         except ValueError as exc:
             return f"Błąd: {exc}"
-        if is_secret(target.name):
+        if is_secret(target.name) or (
+            options.skill_guard is not None and options.skill_guard.blocks(target)
+        ):
             return f"Błąd: brak dostępu do {file_path}."
         if not target.is_file():
             return f"Błąd: nie ma pliku {file_path}. Sprawdź ścieżkę przez ls lub glob."
@@ -239,23 +256,77 @@ def pdf_note(options: AgentOptions, available: bool) -> str:
     return ""
 
 
-def _filtered_backend(root: Path, allowed: frozenset[str]) -> Any:
-    """Katalog skilli, w którym agent widzi tylko wybrane skille (F-13: pole skills)."""
+SKILL_DENIED = "brak dostępu: to plik skilla spoza listy skills tego agenta"
+
+
+def fs_backend(
+    root: Path, guard: SkillGuard | None = None, allowed: frozenset[str] | None = None
+) -> Any:
+    """Backend plików w trybie wirtualnym (``/`` = ``root``) z izolacją skilli (F-43).
+
+    ``guard`` blokuje każdą operację (``ls``, ``read_file``, ``glob``, ``grep``, zapis)
+    na plikach skilli spoza listy agenta, także przez ``..``, symlinki i inną wielkość
+    liter na Windows. ``allowed`` to katalog skilli: ``ls`` korzenia pokazuje tylko
+    te nazwy (projekt nadpisuje skille użytkownika o tej samej nazwie).
+    """
     from deepagents.backends import FilesystemBackend
 
-    class SkillDirBackend(FilesystemBackend):
+    if guard is None and allowed is None:
+        return FilesystemBackend(root_dir=root, virtual_mode=True)
+
+    class GuardedBackend(FilesystemBackend):
+        def _blocked(self, virtual: str) -> bool:
+            if guard is None:
+                return False
+            return guard.blocks(self.cwd / virtual.replace("\\", "/").lstrip("/"))
+
+        def _resolve_path(self, key: str) -> Path:
+            resolved = super()._resolve_path(key)
+            if guard is not None and (self._blocked(key) or guard.blocks(resolved)):
+                raise PermissionError(f"{key}: {SKILL_DENIED}")
+            return resolved
+
+        def _visible(self, path: str, parent: str | None = None) -> bool:
+            if self._blocked(path):
+                return False
+            if allowed is not None and parent is not None and not parent.strip("/"):
+                return path.strip("/").split("/")[-1] in allowed
+            return True
+
         def ls(self, path: str) -> Any:
             result = super().ls(path)
-            if path.strip("/") or not result.entries:
+            if not result.entries:
                 return result
-            entries = [e for e in result.entries if e["path"].strip("/").split("/")[-1] in allowed]
+            entries = [e for e in result.entries if self._visible(e["path"], path)]
             return type(result)(error=result.error, entries=entries)
 
-    return SkillDirBackend(root_dir=root, virtual_mode=True)
+        def glob(self, pattern: str, path: str | None = None) -> Any:
+            result = super().glob(pattern, path)
+            if result.matches:
+                result.matches = [m for m in result.matches if self._allowed_file(m["path"])]
+            return result
+
+        def grep(
+            self, pattern: str, path: str | None = None, glob: str | None = None, **kw: Any
+        ) -> Any:
+            result = super().grep(pattern, path, glob, **kw)
+            if result.matches:
+                result.matches = [m for m in result.matches if self._allowed_file(m["path"])]
+            return result
+
+        def _allowed_file(self, path: str) -> bool:
+            if self._blocked(path):
+                return False
+            if allowed is None:
+                return True
+            parts = [p for p in path.replace("\\", "/").split("/") if p]
+            return not parts or parts[0] in allowed
+
+    return GuardedBackend(root_dir=root, virtual_mode=True)
 
 
 def skill_routes(
-    prefix: str, skills: Sequence[SkillEntry]
+    prefix: str, skills: Sequence[SkillEntry], guard: SkillGuard | None = None
 ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
     """Trasy backendu i źródła skilli dla deepagents. Projekt nadpisuje użytkownika."""
     by_root: dict[tuple[str, Path], set[str]] = {}
@@ -269,7 +340,7 @@ def skill_routes(
     ):
         tag, label = _SCOPE_TAGS.get(scope, (scope, scope))
         route = f"{prefix}{tag}/"
-        routes[route] = _filtered_backend(root, frozenset(names))
+        routes[route] = fs_backend(root, guard, frozenset(names))
         sources.append((route, label))
     return routes, sources
 
@@ -303,39 +374,39 @@ def build_agent(
       wymaga checkpointera, bo agent czeka na decyzję w zapisanym stanie.
     """
     from deepagents import create_deep_agent
-    from deepagents.backends import CompositeBackend, FilesystemBackend
+    from deepagents.backends import CompositeBackend
     from langchain.agents.middleware import TodoListMiddleware
 
     workspace = options.workspace.resolve()
     security = options.security
-    backend: Any = FilesystemBackend(root_dir=workspace, virtual_mode=True)
+    guard = options.skill_guard
+    backend: Any = fs_backend(workspace, guard)
     extra_tools = [shell_tool(workspace, options)] if security.shell.enabled else []
     from diy_agent_toolkit.core import pdf as pdflib
 
     has_pdf = pdflib.available()
     if has_pdf:
         extra_tools.append(pdf_tool(workspace, options))
-    routes, skill_sources = skill_routes(f"{SKILLS_ROOT}main/", options.skills)
+    # Każdy poziom ma własny backend: widzi tylko trasy swoich skilli (F-43).
+    routes, skill_sources = skill_routes(
+        f"{SKILLS_ROOT}{options.skill_prefix}/", options.skills, guard
+    )
     for extra in security.dirs:
-        routes[extra.mount] = FilesystemBackend(root_dir=extra.path, virtual_mode=True)
+        routes[extra.mount] = fs_backend(extra.path, guard)
     tool_log = _tool_log_middleware(options)
     subagents: list[dict[str, Any]] = []
     for sub in options.subagents:
-        sub_routes, sub_sources = skill_routes(f"{SKILLS_ROOT}{sub.name}/", sub.skills)
-        routes.update(sub_routes)
-        spec: dict[str, Any] = {
-            "name": sub.name,
-            "description": sub.description or f"Agent {sub.name}",
-            "system_prompt": sub.system_prompt,
-            "tools": [*sub.tools, *extra_tools],
-        }
-        if tool_log is not None:
-            spec["middleware"] = [tool_log]
-        if sub_sources:
-            spec["skills"] = sub_sources
-        if sub.model is not None:
-            spec["model"] = sub.model
-        subagents.append(spec)
+        # Podagent to pełny agent (CompiledSubAgent, F-19): własne narzędzia, skille,
+        # uprawnienia (F-23), zgody i podagenci. Graf bez checkpointera korzysta
+        # z checkpointera agenta głównego, więc zgody działają na każdym poziomie.
+        graph = build_agent(sub.model if sub.model is not None else model, sub.options)
+        subagents.append(
+            {
+                "name": sub.name,
+                "description": sub.description or f"Agent {sub.name}",
+                "runnable": graph.with_config(recursion_limit=sub.max_steps),
+            }
+        )
     if routes:
         backend = CompositeBackend(default=backend, routes=routes)
     memory = [f"/{MEMORY_FILE}"] if (workspace / MEMORY_FILE).is_file() else None
@@ -345,7 +416,7 @@ def build_agent(
         # Bez powłoki nie ma narzędzia shell; bez człowieka pilnuje lista dozwolonych.
         approval_tools = [t for t in approval_tools if t != SHELL_TOOL]
     if approval_tools:
-        if checkpointer is None:
+        if checkpointer is None and not options.nested:
             raise ValueError("Zatwierdzanie narzędzi wymaga checkpointera.")
         interrupt_on = {
             name: {"allowed_decisions": ["approve", "reject"]} for name in approval_tools

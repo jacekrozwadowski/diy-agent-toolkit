@@ -33,6 +33,7 @@ from diy_agent_toolkit.core.session import (
     ToolStarted,
     TurnResult,
     UsageUpdated,
+    subagent_preview,
 )
 from diy_agent_toolkit.tui import commands
 from diy_agent_toolkit.tui.widgets import (
@@ -74,7 +75,7 @@ def step_preview(call: ToolCall) -> str:
         todos = call.args.get("todos")
         count = len(todos) if isinstance(todos, list) else 0
         return f"write_todos (lista zadań: {count})"
-    return call.preview()
+    return subagent_preview(call) or call.preview()
 
 
 class ChatApp(App[None]):
@@ -505,7 +506,7 @@ class ChatApp(App[None]):
             self._finish_stream(event.text)
         elif isinstance(event, ToolStarted):
             self._finish_stream(None)
-            step = StepLine(step_preview(event.call))
+            step = StepLine(step_preview(event.call), depth=event.depth)
             self._steps[event.call_id] = step
             self._add(step)
         elif isinstance(event, ToolFinished):

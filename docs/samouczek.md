@@ -24,7 +24,7 @@ Polecenia są pokazane dla PowerShella na Windows. Na macOS i Linux działają t
 mkdir kursy; cd kursy
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install "diy_agent_toolkit-1.0.0-py3-none-any.whl[mcp,pdf]"
+pip install "diy_agent_toolkit-1.1.0-py3-none-any.whl[mcp,pdf]"
 diy --version
 ```
 

@@ -85,6 +85,9 @@ jobs:
     # Tylko push do main, tag wydania i uruchomienie ręczne; przy PR wystarczą testy.
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
+    # Runnery mają system po angielsku; kroki niżej używają polskich szablonów (F-36).
+    env:
+      DIY_LANG: pl
     strategy:
       fail-fast: false
       matrix:
@@ -119,6 +122,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" new tool licz -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools test licz -C "$RUNNER_TEMP/proj"
+          # Interfejs po angielsku (F-36): szablon i testy narzędzia z templates/en/.
+          DIY_LANG=en DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" new tool count_words -C "$RUNNER_TEMP/proj"
+          DIY_LANG=en DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools test count_words -C "$RUNNER_TEMP/proj"
           DIY_HOME="$RUNNER_TEMP/diy" "$BIN/diy" tools list --no-mcp -C "$RUNNER_TEMP/proj"
           # Etap 3b: przepływ z krokiem tool, bez modelu; log przebiegu i historia.
           # (znak dolara osobno, bo GitHub Actions podstawia wyrażenia w podwójnych klamrach)

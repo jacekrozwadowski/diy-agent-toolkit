@@ -332,6 +332,18 @@ def check_profile(
         )
         + (tr("czyta model") if pdf == "model" else tr("tekst z read_pdf")),
     )
+    if not profile.verify_ssl:
+        report.add(
+            section,
+            tr("Certyfikat HTTPS"),
+            WARN,
+            tr("weryfikacja wyłączona (verify_ssl = false): klucz i rozmowę można podsłuchać"),
+            tr(
+                "Lepiej: ca_bundle = plik PEM z certyfikatem serwera (lub CA firmy) albo "
+                "system_certs = true w sekcji [network], a potem usuń verify_ssl z profilu."
+            ),
+        )
+        providers.mark_warned(profile.name)
     try:
         config.validate_profile(profile)
         providers.require_package(profile)

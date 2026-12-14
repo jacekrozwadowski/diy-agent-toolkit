@@ -134,3 +134,10 @@ Zakres ustalony 11 grudnia 2026, po zamknięciu zakresu 1.0.
 | F-43 | Izolacja skilli: agent i podagent z polem `skills` mogą czytać tylko pliki swoich skilli, a nie tylko widzieć je na liście. Ograniczenie obejmuje wszystkie operacje odczytu (`ls` w podkatalogach, `read_file`, `glob`, `grep`), skille projektu w workspace (`/.diy/skills/`) oraz trasy skilli innych agentów i podagentów. Ścieżki są sprawdzane po rozwiązaniu (`..`, symlinki prowadzące poza katalog skilla) i bez rozróżniania wielkości liter na Windows. Ograniczenie działa też w `read_pdf` i w katalogach z `[access]` (np. gdy `[access]` obejmuje `~/.diy`). W 1.0 pole `skills` filtrowało tylko listę skilli w katalogu głównym. Dokumentacja mówi wprost, że to nie jest izolacja, gdy włączona jest powłoka (`[shell]`), i że własne narzędzia działają z uprawnieniami użytkownika. **Zrobione** (gałąź `etap-11-podagenci-skille`). | 1.1 |
 | F-23 | Uprawnienia podagenta z jego pliku: `read_only` i `approve` z definicji podagenta są stosowane do jego narzędzi (w 1.0 podagent dziedziczył uprawnienia głównego agenta). Podagent nie może mieć szerszych uprawnień niż agent, który go wywołuje: `read_only` i zgody (`approve`, narzędzia ryzykowne) agenta wywołującego obowiązują też podagentów. **Zrobione** (gałąź `etap-11-podagenci-skille`). | 1.1 |
 
+## Wydanie 1.2
+
+Zakres otwarty 14 grudnia 2026.
+
+| ID | Wymaganie | Priorytet |
+| --- | --- | --- |
+| F-37 | Wyłączenie weryfikacji certyfikatu HTTPS serwera modelu polem profilu `verify_ssl = false` (np. firmowy LiteLLM z certyfikatem self-signed za proxy). Tylko dla tego profilu (decyzja z 14 grudnia 2026: profil, nie cała sekcja `[network]`), u wszystkich dostawców i razem z proxy z `[network]`. Ostrzeżenie przy starcie i w `diy doctor`. Dozwolone tylko w konfiguracji użytkownika (`~/.diy/config.toml`); plik projektu może tylko włączyć weryfikację. **Zrobione** (gałąź `etap-12-weryfikacja-tls`). | 1.2 |

@@ -124,8 +124,11 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
         pass
     else:
         monkeypatch.setattr(keyring.core, "_keyring_backend", fail.Keyring())
-    from diy_agent_toolkit.core import keystore
+    from diy_agent_toolkit.core import keystore, providers
 
+    # Ostrzeżenia o verify_ssl = false (F-37): każdy test zaczyna od czystego stanu.
+    monkeypatch.setattr(providers, "_warned", set())
+    monkeypatch.setattr(providers, "insecure_warning_sink", providers._stderr_warning)
     monkeypatch.setattr(keystore, "_loaded", set())
     monkeypatch.setattr(keystore, "_problem", None)
     yield home

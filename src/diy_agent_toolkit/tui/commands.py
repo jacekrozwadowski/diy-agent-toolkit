@@ -191,9 +191,13 @@ def switch_model(session: ChatSession, arg: str) -> str:
         session.set_profile(session.settings.profiles[arg])
     else:
         session.set_model(arg)
-    return tr("Teraz: profil {name} · model {model}").format(
+    from diy_agent_toolkit.core.providers import insecure_note
+
+    text = tr("Teraz: profil {name} · model {model}").format(
         name=session.profile.name, model=session.profile.model
     )
+    note = insecure_note(session.profile)
+    return f"{text}\n{note}" if note else text
 
 
 def thread_line(index: int, info: ThreadInfo, current: str | None = None) -> str:

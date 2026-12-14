@@ -155,6 +155,14 @@ def chat(
             )
         )
 
+    # Profile bez weryfikacji certyfikatów (F-37): ostrzeżenie na ekranie startowym,
+    # także dla profili podagentów i tych, na które przełączy /model.
+    for candidate in settings.profiles.values():
+        note = providers.insecure_note(candidate)
+        if note is not None:
+            notes.append(note)
+            providers.mark_warned(candidate.name)
+
     store = ThreadStore()
     try:
         thread_id = _resolve_thread(store, workspace, resume, cont)
@@ -189,6 +197,9 @@ def chat(
             ).run()
 
         from diy_agent_toolkit.tui.app import ChatApp
+
+        # stderr psułby pełny ekran; ostrzeżenia są w banerze.
+        providers.insecure_warning_sink = None
 
         lines = (
             [tr("Sieć: {describe}").format(describe=settings.network.describe())]

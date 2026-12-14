@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Sieć / Network
+- Pole profilu `verify_ssl = false` (F-37) wyłącza weryfikację certyfikatu HTTPS serwera modelu tylko dla tego profilu, np. dla firmowego LiteLLM z certyfikatem self-signed. Działa u wszystkich dostawców (`openai`, `openai-compatible`, `anthropic`, `mistral`) i razem z proxy z `[network]`; pozostałe profile, narzędzia, serwery MCP i przepływy dalej sprawdzają certyfikaty. Ostrzeżenie przy starcie (stderr w `diy run`, przepływach i serwerze MCP; ekran startowy czatu i `/model`) i w `diy doctor`. Dozwolone tylko w `~/.diy/config.toml`: plik projektu nie może wyłączyć weryfikacji. Podpowiedź przy błędzie certyfikatu wspomina tę opcję jako ostateczność.
+- Profile field `verify_ssl = false` (F-37) turns off HTTPS certificate verification of the model server for that profile only (e.g. a company LiteLLM with a self-signed certificate). Works with all providers and with the `[network]` proxy; startup and `diy doctor` warnings; allowed only in the user config.
+
 ## [1.1.0] - 2026-12-12
 
 Drugie wydanie: kalkulator kosztów, klucze w systemowym magazynie haseł, interfejs po angielsku, zagnieżdżeni podagenci z własnymi uprawnieniami, izolacja skilli i testy na modelu lokalnym. Bez zmian niezgodnych wstecz: dotychczasowe `config.toml`, `.env`, agenci, narzędzia i przepływy z 1.0.0 działają bez zmian. Nowe sekcje konfiguracji (`[agents]`, `[prices."<model>"]`, `[ui]`) i dodatek `[keyring]` są opcjonalne.

@@ -95,9 +95,10 @@ model = "qwen3"
 # optional: temperature, timeout (s), max_retries,
 # pdf = "auto" | "model" | "text"   (how the model reads PDFs, see below)
 # stream_usage = false              (server without stream_options, see local model)
+# verify_ssl = false                (no HTTPS certificate verification, see network and proxy)
 ```
 
-Providers (`provider`): `openai`, `openai-compatible` (requires `base_url`), `anthropic` and `mistral`. For Anthropic and Mistral `base_url` is optional (e.g. a company gateway in front of the API). When a profile has no `api_key_env`, the key is read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `MISTRAL_API_KEY`. Proxy settings from `[network]` apply to all providers. During a chat, `/model claude` switches to another profile, also of another provider.
+Providers (`provider`): `openai`, `openai-compatible` (requires `base_url`), `anthropic` and `mistral`. For Anthropic and Mistral `base_url` is optional (e.g. a company gateway in front of the API). When a profile has no `api_key_env`, the key is read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `MISTRAL_API_KEY`. Proxy settings from `[network]` and the `verify_ssl` field apply to all providers. During a chat, `/model claude` switches to another profile, also of another provider.
 
 Keys are never stored in `config.toml`. A profile only names the variable (`api_key_env`); its value comes from an environment variable or from a `.env` file in the project folder or in `~/.diy/` (variables set in the system take precedence):
 
@@ -191,6 +192,21 @@ no_proxy = ".company.com,intranet"  # localhost and 127.0.0.1 never use the prox
 system_certs = true                 # company CA from the system store (Windows, macOS, Linux)
 # ca_bundle = "C:/certs/company.pem" # or a PEM file with the CA certificate
 ```
+
+##### A server with a self-signed certificate (`verify_ssl = false`)
+
+When a company model server (e.g. LiteLLM) has a self-signed certificate or one issued by a CA the system does not know, first try `system_certs = true` or `ca_bundle` with a PEM file of that certificate (or the company CA). If that does not work, turn certificate verification off only in the profile of that server:
+
+```toml
+[profiles.litellm]
+provider = "openai-compatible"
+base_url = "https://litellm.company.com/v1"
+model = "gpt-4o"
+api_key_env = "LITELLM_API_KEY"
+verify_ssl = false                  # DANGEROUS: the server certificate is not checked
+```
+
+It works with every provider (`openai`, `openai-compatible`, `anthropic`, `mistral`) and together with the proxy from the `[network]` section. Other profiles still verify certificates, and so do tools (`http_client()`), MCP servers and flows. Without verification anyone on the way to the server (on the network or the proxy) can intercept the API key and the conversation, so `diy` warns at startup (`diy run`, flows and the MCP server on stderr, the chat on its start screen and after `/model`) and `diy doctor` shows a warning for the profile. `verify_ssl = false` may only be set in `~/.diy/config.toml`; a project file (`.diy/config.toml`) can only turn verification back on.
 
 The proxy user name and password are only kept in `~/.diy/.env` or in the keyring (`DIY_PROXY_USER`, `DIY_PROXY_PASSWORD`; see the [`[keyring]` extra](#keys-in-the-system-keyring-keyring-extra)), never in `config.toml`, and never appear in messages. Without a `[network]` section the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` variables work (also from a `.env` file). Basic authentication is supported; proxies requiring NTLM or Kerberos without a password are not.
 

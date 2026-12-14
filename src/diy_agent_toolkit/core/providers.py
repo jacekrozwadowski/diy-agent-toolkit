@@ -5,12 +5,15 @@
 - ``anthropic``: modele Claude przez ``langchain-anthropic`` (etap 4),
 - ``mistral``: modele Mistral AI przez ``langchain-mistralai`` (etap 4, extra ``[mistral]``).
 
-Proxy firmowe i certyfikaty (F-34) działają tak samo u obu: dostają klientów HTTP
-z tymi samymi ustawieniami z :func:`build_http_clients`.
+Proxy firmowe i certyfikaty (F-34) działają tak samo u wszystkich: dostają klientów HTTP
+z tymi samymi ustawieniami z :func:`build_http_clients`. Pole profilu ``verify_ssl = false``
+wyłącza weryfikację certyfikatu serwera tylko dla tego profilu (F-37).
 """
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from diy_agent_toolkit.core.config import DEFAULT_KEY_ENV, Profile, validate_profile
@@ -65,6 +68,51 @@ def require_api_key(profile: Profile) -> str | None:
     return key
 
 
+def insecure_note(profile: Profile) -> str | None:
+    """Ostrzeżenie dla profilu z wyłączoną weryfikacją certyfikatów (F-37) albo ``None``."""
+    if profile.verify_ssl:
+        return None
+    where = profile.base_url or _DEFAULT_HOSTS.get(profile.provider, "api.openai.com")
+    return tr(
+        "UWAGA: profil {name} nie sprawdza certyfikatu HTTPS serwera {where} "
+        "(verify_ssl = false). Klucz API i rozmowę może podsłuchać każdy na drodze do serwera."
+    ).format(name=profile.name, where=where)
+
+
+def _stderr_warning(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+# Gdzie trafia ostrzeżenie o profilu bez weryfikacji certyfikatów. Pełnoekranowy czat
+# ustawia własną funkcję (stderr psułby ekran); None wycisza ostrzeżenia.
+insecure_warning_sink: Callable[[str], None] | None = _stderr_warning
+_warned: set[str] = set()
+
+
+def warn_insecure(profile: Profile) -> None:
+    """Ostrzega raz na proces o każdym profilu z ``verify_ssl = false``."""
+    note = insecure_note(profile)
+    if note is None or profile.name in _warned:
+        return
+    _warned.add(profile.name)
+    if insecure_warning_sink is not None:
+        insecure_warning_sink(note)
+
+
+def mark_warned(name: str) -> None:
+    """Profil, o którym użytkownik już wie (np. z ekranu startowego czatu)."""
+    _warned.add(name)
+
+
+def _clients(
+    profile: Profile, network: NetworkSettings | None, lib: Any = None, **extra: Any
+) -> tuple[Any, Any] | None:
+    """Klienci HTTP z ustawieniami [network] i weryfikacją certyfikatu z profilu."""
+    return build_http_clients(
+        network or NetworkSettings(), profile.timeout, lib, verify=profile.verify_ssl, **extra
+    )
+
+
 def build_chat_model(
     profile: Profile, network: NetworkSettings | None = None, *, track_usage: bool = True
 ) -> BaseChatModel:
@@ -74,6 +122,7 @@ def build_chat_model(
     zużycie tokenów do kalkulatora kosztów (F-09), chyba że ``track_usage=False``.
     """
     model = _build_model(profile, network)
+    warn_insecure(profile)
     if track_usage:
         from diy_agent_toolkit.core import usage
 
@@ -87,7 +136,7 @@ def _build_model(profile: Profile, network: NetworkSettings | None) -> BaseChatM
         return _anthropic_model(profile, key, network)
     if profile.provider == "mistral":
         return _mistral_model(profile, key, network)
-    clients = build_http_clients(network, profile.timeout) if network else None
+    clients = _clients(profile, network)
     from langchain_openai import ChatOpenAI
 
     kwargs: dict[str, object] = {
@@ -133,7 +182,7 @@ def _anthropic_model(
 
     # SDK Anthropic 2.x przyjmuje tylko klientów httpx2, starsze tylko httpx.
     lib = _http_lib_of(anthropic.DefaultHttpxClient)
-    clients = build_http_clients(network, profile.timeout, lib) if network else None
+    clients = _clients(profile, network, lib)
 
     kwargs: dict[str, object] = {
         "model": profile.model,
@@ -170,17 +219,16 @@ def _mistral_model(
     }
     if profile.temperature is not None:
         kwargs["temperature"] = profile.temperature
-    if network is not None:
-        # ChatMistralAI woła API przez podanych klientów httpx z adresem i kluczem
-        # w nagłówkach, więc przekazujemy je razem z ustawieniami proxy.
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "Authorization": f"Bearer {key}",
-        }
-        clients = build_http_clients(network, profile.timeout, base_url=url, headers=headers)
-        if clients is not None:
-            kwargs["client"], kwargs["async_client"] = clients
+    # ChatMistralAI woła API przez podanych klientów httpx z adresem i kluczem
+    # w nagłówkach, więc przekazujemy je razem z ustawieniami proxy i certyfikatów.
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {key}",
+    }
+    clients = _clients(profile, network, base_url=url, headers=headers)
+    if clients is not None:
+        kwargs["client"], kwargs["async_client"] = clients
     return ChatMistralAI(**kwargs)  # type: ignore[arg-type]
 
 
@@ -375,7 +423,8 @@ def _connection_error(
                 tr(
                     "Za proxy firmowym ustaw w sekcji [network] system_certs = true "
                     "(certyfikaty z systemu) albo ca_bundle = ścieżka do pliku PEM z "
-                    "CA firmy."
+                    "CA firmy. Ostatecznie (np. serwer z certyfikatem self-signed) "
+                    "verify_ssl = false w profilu wyłącza weryfikację tylko dla niego."
                 )
             ),
         )

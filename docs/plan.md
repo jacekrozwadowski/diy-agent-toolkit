@@ -175,6 +175,12 @@ Stan z 12 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026)
 | Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows, **zrobione** | F-43 |
 | Testy scenariuszy na modelu lokalnym: atrapa Ollamy w testach automatycznych (CI bez modelu i bez GPU), testy z prawdziwą Ollamą (`pytest -m local`), instrukcja Ollamy w Dockerze na CPU i lista modeli do prób, naprawa zepsutego JSON-u argumentów narzędzi, **zrobione** | ryzyko „model lokalny słabo wywołuje narzędzia” |
 
+**Wydanie 1.2** (zakres otwarty 14 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-12)):
+
+| Zakres | Wymagania |
+| --- | --- |
+| Wyłączenie weryfikacji certyfikatu HTTPS w profilu (`verify_ssl = false`) dla serwera z certyfikatem self-signed, z ostrzeżeniami, **zrobione** | F-37 |
+
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 
 ## 7. Założenia, ryzyka i otwarte pytania

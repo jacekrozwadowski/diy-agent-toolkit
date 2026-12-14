@@ -157,14 +157,20 @@ def build_ssl_context(settings: NetworkSettings) -> ssl.SSLContext | None:
     return ssl.create_default_context(cafile=str(Path(settings.ca_bundle).expanduser()))
 
 
-def _client_kwargs(settings: NetworkSettings, timeout: float, lib: Any = None) -> dict[str, Any]:
+def _client_kwargs(
+    settings: NetworkSettings, timeout: float, lib: Any = None, *, verify: bool = True
+) -> dict[str, Any]:
     if lib is None:
         import httpx as lib
     httpx = lib
     kwargs: dict[str, Any] = {"timeout": httpx.Timeout(timeout, connect=min(timeout, 30.0))}
-    ctx = build_ssl_context(settings)
-    if ctx is not None:
-        kwargs["verify"] = ctx
+    if not verify:
+        # Pole profilu verify_ssl = false: bez sprawdzania certyfikatu i nazwy serwera.
+        kwargs["verify"] = False
+    else:
+        ctx = build_ssl_context(settings)
+        if ctx is not None:
+            kwargs["verify"] = ctx
     if settings.proxy:
         kwargs["proxy"] = httpx.Proxy(settings.proxy, auth=settings.proxy_auth())
         kwargs["mounts"] = no_proxy_patterns(settings.no_proxy)
@@ -174,18 +180,24 @@ def _client_kwargs(settings: NetworkSettings, timeout: float, lib: Any = None) -
 
 
 def build_http_clients(
-    settings: NetworkSettings, timeout: float, lib: Any = None, **extra: Any
+    settings: NetworkSettings,
+    timeout: float,
+    lib: Any = None,
+    *,
+    verify: bool = True,
+    **extra: Any,
 ) -> tuple[Any, Any] | None:
     """Klienci HTTP dla modelu. ``None``, gdy wystarczają ustawienia domyślne.
 
     ``lib`` to moduł klienta: ``httpx`` (domyślnie, langchain-openai) albo ``httpx2``
     (nowsze SDK Anthropic przyjmują tylko jego klientów). Oba mają to samo API.
     ``extra`` trafia do konstruktora klienta (np. ``base_url`` i nagłówki dla Mistrala).
+    ``verify=False`` wyłącza weryfikację certyfikatu serwera (pole profilu ``verify_ssl``).
     """
-    if settings.is_default:
+    if settings.is_default and verify:
         return None
     if lib is None:
         import httpx as lib
 
-    kwargs = {**_client_kwargs(settings, timeout, lib), **extra}
+    kwargs = {**_client_kwargs(settings, timeout, lib, verify=verify), **extra}
     return lib.Client(**kwargs), lib.AsyncClient(**kwargs)

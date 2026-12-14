@@ -110,6 +110,10 @@ class Profile:
     # Zużycie tokenów w odpowiedziach strumieniowanych (stream_options.include_usage).
     # None = włączone dla OpenAI i serwerów zgodnych z jego API (Ollama, LM Studio, vLLM).
     stream_usage: bool | None = None
+    # Weryfikacja certyfikatu HTTPS serwera modelu. ``false`` wyłącza ją tylko dla tego
+    # profilu (np. firmowy LiteLLM z certyfikatem self-signed). Niebezpieczne: każdy na
+    # drodze do serwera może podsłuchać klucz i rozmowę. Tylko w ~/.diy/config.toml.
+    verify_ssl: bool = True
 
     def wants_stream_usage(self) -> bool:
         if self.stream_usage is not None:
@@ -274,6 +278,12 @@ def validate_profile(profile: Profile) -> None:
                 name=profile.name
             )
         )
+    if not isinstance(profile.verify_ssl, bool):
+        raise ConfigError(
+            tr("Profil {name!r}: pole verify_ssl musi mieć wartość true albo false.").format(
+                name=profile.name
+            )
+        )
 
 
 def builtin_profiles() -> dict[str, Profile]:
@@ -353,6 +363,15 @@ def load_settings(workspace: Path | None = None) -> Settings:
                     tr("W pliku {path} profil {name!r} musi być tabelą TOML.").format(
                         path=path, name=name
                     )
+                )
+            if scope == "project" and pdata.get("verify_ssl") is False:
+                # Obcy katalog nie może po cichu wyłączyć weryfikacji HTTPS (N-23).
+                raise ConfigError(
+                    tr(
+                        "W pliku {path} profil {name!r} wyłącza weryfikację certyfikatów "
+                        "(verify_ssl = false). To wolno tylko w konfiguracji użytkownika."
+                    ).format(path=path, name=name),
+                    hint=tr("Przenieś verify_ssl = false do profilu w ~/.diy/config.toml."),
                 )
             profiles[name] = _profile_from_dict(name, pdata, profiles.get(name))
 

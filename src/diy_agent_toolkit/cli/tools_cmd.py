@@ -81,7 +81,18 @@ def _listing(registry: Registry) -> dict[str, Any]:
         for e in sorted(registry.tools.values(), key=lambda e: e.name)
     ]
     skills = [
-        {"name": s.name, "scope": s.scope, "description": s.description, "path": str(s.path)}
+        {
+            "name": s.name,
+            "scope": s.scope,
+            "description": s.description,
+            "path": str(s.path),
+            "license": s.license,
+            "compatibility": s.compatibility,
+            "metadata": s.metadata,
+            "allowed_tools": list(s.allowed_tools),
+            # Niezgodności ze standardem Agent Skills (F-24); skill i tak działa.
+            "warnings": list(s.warnings),
+        }
         for s in sorted(registry.skills.values(), key=lambda s: s.name)
     ]
     from diy_agent_toolkit.core.builder import tree_data, tree_lines, try_resolve
@@ -152,7 +163,10 @@ def list_cmd(
     if any(t["risky"] for t in data["tools"]):
         print(tr("  * wymaga zatwierdzenia w czacie"))
 
-    rows = [(s["name"], tr(s["scope"]), _short(s["description"])) for s in data["skills"]]
+    rows = [
+        (s["name"], tr(s["scope"]), ("! " if s["warnings"] else "") + _short(s["description"]))
+        for s in data["skills"]
+    ]
     print(tr("\nSkille ({rows}):").format(rows=len(rows)))
     print(
         "\n".join(_table(rows))
@@ -161,6 +175,12 @@ def list_cmd(
             COMMAND_NAME=COMMAND_NAME
         )
     )
+    noncompliant = [s for s in data["skills"] if s["warnings"]]
+    if noncompliant:
+        print(tr("  ! łamie standard Agent Skills (działa, ale popraw nagłówek SKILL.md):"))
+        for s in noncompliant:
+            for warning in s["warnings"]:
+                print(f"    {s['name']}: {warning}")
 
     rows = [(a["name"], tr(a["scope"]), _short(a["description"])) for a in data["agents"]]
     print(tr("\nAgenci ({rows}):").format(rows=len(rows)))

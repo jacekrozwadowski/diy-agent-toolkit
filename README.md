@@ -382,6 +382,20 @@ max_steps = 100     # limit kroków jednego podagenta w jednym zadaniu (domyśln
 
 Każdy poziom ma własny kontekst, więc głębokie drzewa zużywają więcej tokenów.
 
+**Skille ze standardu Agent Skills.** Skill to katalog z plikiem `SKILL.md` zgodny ze specyfikacją [agentskills.io](https://agentskills.io/specification), tą samą co w Claude Code i deepagents. Nagłówek ma pola `name` (małe litery, cyfry i myślniki, do 64 znaków, bez `--` i myślnika na początku lub końcu, taka sama jak nazwa katalogu) i `description` (do 1024 znaków), a opcjonalnie `license`, `compatibility` (do 500 znaków), `metadata` (słownik tekst → tekst) i `allowed-tools`. Pole `allowed-tools` toolkit na razie tylko wczytuje i pokazuje (`diy tools list --json`), nie zawęża według niego narzędzi. Skill, który łamie standard (np. ma `_` w nazwie albo pola spoza specyfikacji), działa dalej, ale `diy tools list` oznacza go `!`, a `diy doctor` pokazuje ostrzeżenie. Szczegóły i podpowiedź poprawnej nazwy daje `diy skills check`.
+
+Gotowe skille instaluje `diy skills add` z repozytorium GitHub, archiwum `.zip` (plik albo adres) albo katalogu, np. z [anthropics/skills](https://github.com/anthropics/skills) (licencja Apache 2.0):
+
+```bash
+diy skills add https://github.com/anthropics/skills --skill pdf --skill xlsx   # wybrane skille z repozytorium
+diy skills add https://github.com/anthropics/skills/tree/main/skills/docx -g   # jeden skill do ~/.diy/skills/
+diy skills add moje-skille.zip --all          # wszystkie skille z archiwum
+diy skills add ../inny-projekt/.diy/skills/raport --force   # z katalogu, nadpisuje istniejący
+diy skills check                              # zgodność skilli projektu i użytkownika ze standardem
+```
+
+Repozytorium GitHub toolkit pobiera jako archiwum zip przez HTTPS (z proxy i certyfikatami z `[network]`), bez programu git; `--ref` wybiera gałąź lub tag, `--path` podkatalog. Inne repozytoria git (adres z końcówką `.git`) wymagają programu git. Przed instalacją toolkit pokazuje każdy skill: zgodność ze standardem, licencję, liczbę plików i skrypty, i pyta o potwierdzenie (`--yes` pomija pytanie). Skille z błędami (np. bez nagłówka) są pomijane, a `--strict` pomija też te, które łamią standard. Domyślnie skille trafiają do `.diy/skills/` projektu, z `-g` do `~/.diy/skills/`; obok `SKILL.md` toolkit zapisuje `.diy-source.json` (źródło i data instalacji). Skill to instrukcje, które agent wykonuje, a jego skrypty agent może uruchomić, gdy ma powłokę (`[shell]`), więc instaluj skille tylko ze źródeł, którym ufasz. Toolkit sam nie uruchamia skryptów skilli.
+
 **Izolacja skilli:** agent z polem `skills` może czytać tylko pliki swoich skilli. Dotyczy to wszystkich narzędzi plikowych (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), skilli projektu w `.diy/skills/` w katalogu roboczym, skilli użytkownika z `~/.diy/skills/` (także gdy `[access]` udostępnia `~/.diy`) i skilli innych agentów i podagentów. Ścieżki są sprawdzane po rozwiązaniu `..` i symlinków, a na Windows bez rozróżniania wielkości liter. To nie jest izolacja, gdy agent ma powłokę (`[shell]`): komenda może przeczytać każdy plik, do którego masz dostęp. Własne narzędzia z `.diy/tools/` też działają z Twoimi uprawnieniami.
 
 **Serwery MCP** (wymagają `pip install "diy-agent-toolkit[mcp]"`) podłącza się w `config.toml`; ich narzędzia mają nazwy `<serwer>__<narzędzie>`:

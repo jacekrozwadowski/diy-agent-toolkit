@@ -384,6 +384,20 @@ max_steps = 100     # step limit of one subagent in one task (default 100)
 
 Each level has its own context, so deep trees use more tokens.
 
+**Skills from the Agent Skills standard.** A skill is a directory with a `SKILL.md` file that follows the [agentskills.io](https://agentskills.io/specification) specification, the same one used by Claude Code and deepagents. The header has `name` (lowercase letters, digits and hyphens, up to 64 characters, no `--` and no hyphen at the start or end, the same as the directory name) and `description` (up to 1024 characters), plus the optional `license`, `compatibility` (up to 500 characters), `metadata` (a text → text mapping) and `allowed-tools`. For now the toolkit only reads and shows `allowed-tools` (`diy tools list --json`); it does not narrow the tools by it. A skill that breaks the standard (e.g. has `_` in its name or fields outside the specification) keeps working, but `diy tools list` marks it with `!` and `diy doctor` shows a warning. `diy skills check` gives the details and suggests a valid name.
+
+`diy skills add` installs ready-made skills from a GitHub repository, a `.zip` archive (a file or a URL) or a directory, e.g. from [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0 license):
+
+```bash
+diy skills add https://github.com/anthropics/skills --skill pdf --skill xlsx   # chosen skills from a repository
+diy skills add https://github.com/anthropics/skills/tree/main/skills/docx -g   # one skill into ~/.diy/skills/
+diy skills add my-skills.zip --all            # all skills from an archive
+diy skills add ../other-project/.diy/skills/report --force   # from a directory, overwrites the existing one
+diy skills check                              # project and user skills against the standard
+```
+
+The toolkit downloads a GitHub repository as a zip archive over HTTPS (with the proxy and certificates from `[network]`), without the git program; `--ref` picks a branch or tag, `--path` a subdirectory. Other git repositories (a URL ending in `.git`) need the git program. Before installing, the toolkit shows each skill: whether it follows the standard, its license, the number of files and its scripts, and asks for confirmation (`--yes` skips the question). Skills with errors (e.g. no header) are skipped, and `--strict` also skips those that break the standard. By default skills go to the project's `.diy/skills/`, with `-g` to `~/.diy/skills/`; next to `SKILL.md` the toolkit writes `.diy-source.json` (source and install date). A skill is instructions the agent follows, and the agent can run its scripts when it has the shell (`[shell]`), so install skills only from sources you trust. The toolkit itself does not run skill scripts.
+
 **Skill isolation:** an agent with a `skills` field can only read the files of its own skills. This covers every file tool (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), project skills in `.diy/skills/` inside the workspace, user skills from `~/.diy/skills/` (also when `[access]` exposes `~/.diy`) and the skills of other agents and subagents. Paths are checked after resolving `..` and symlinks, and case-insensitively on Windows. This is not isolation when the agent has the shell (`[shell]`): a command can read any file your account can. Your own tools from `.diy/tools/` also run with your permissions.
 
 **MCP servers** (need `pip install "diy-agent-toolkit[mcp]"`) are connected in `config.toml`; their tools are named `<server>__<tool>`:

@@ -52,8 +52,6 @@ RISKY_KEY = "diy_risky"
 USER = "użytkownik"
 PROJECT = "projekt"
 
-NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-
 
 def project_dir(workspace: Path) -> Path:
     return workspace / config.PROJECT_DIR
@@ -208,10 +206,21 @@ def _short_error(exc: BaseException) -> str:
 
 @dataclass(frozen=True)
 class SkillEntry:
+    """Skill z rejestru. Pola opcjonalne jak w specyfikacji Agent Skills (F-24).
+
+    ``warnings`` to niezgodności ze standardem, które nie blokują skilla (np. ``_`` w nazwie).
+    ``allowed_tools`` na razie tylko informacyjnie: toolkit nie zawęża według nich narzędzi.
+    """
+
     name: str
     description: str
     path: Path
     scope: str
+    license: str | None = None
+    compatibility: str | None = None
+    metadata: dict[str, str] = field(default_factory=dict, hash=False)
+    allowed_tools: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 def read_frontmatter(path: Path) -> dict[str, Any]:
@@ -233,18 +242,32 @@ def read_frontmatter(path: Path) -> dict[str, Any]:
 
 
 def load_skill(directory: Path, scope: str) -> SkillEntry:
+    """Wczytuje skill. Błąd (``ValueError``), gdy nie da się go użyć; niezgodności ze
+    standardem trafiają do ``SkillEntry.warnings``."""
+    from diy_agent_toolkit.core import skills
+
     data = read_frontmatter(directory / SKILL_FILE)
-    name = str(data.get("name") or "").strip()
-    description = str(data.get("description") or "").strip()
-    if not name:
-        raise ValueError(tr("brak pola name"))
-    if name != directory.name:
-        raise ValueError(
-            tr("pole name ({name!r}) musi być takie jak nazwa katalogu").format(name=name)
-        )
-    if not description:
-        raise ValueError(tr("brak pola description"))
-    return SkillEntry(name=name, description=description, path=directory, scope=scope)
+    check = skills.check_frontmatter(data, directory.name)
+    if check.errors:
+        raise ValueError("; ".join(check.errors))
+    description = str(data["description"]).strip()[: skills.MAX_DESCRIPTION]
+    compatibility = data.get("compatibility")
+    license_ = data.get("license")
+    return SkillEntry(
+        name=skills.normalize(str(data["name"])),
+        description=description,
+        path=directory,
+        scope=scope,
+        license=str(license_).strip() or None if license_ is not None else None,
+        compatibility=(
+            compatibility.strip()[: skills.MAX_COMPATIBILITY] or None
+            if isinstance(compatibility, str)
+            else None
+        ),
+        metadata=skills.parse_metadata(data.get("metadata")),
+        allowed_tools=skills.parse_allowed_tools(data.get("allowed-tools")),
+        warnings=tuple(check.warnings),
+    )
 
 
 # --- rejestr ---

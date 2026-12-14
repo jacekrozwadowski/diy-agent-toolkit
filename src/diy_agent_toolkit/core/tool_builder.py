@@ -300,8 +300,11 @@ def check_skill_text(text: str, name: str) -> SkillBuild:
         except Exception as exc:  # każdy problem nagłówka wraca do modelu
             build.errors.append(tr("Zły nagłówek SKILL.md: {exc}").format(exc=exc))
             return build
-    if len(entry.description) > 1024:
-        build.errors.append(tr("Pole description ma ponad 1024 znaki; skróć je."))
+    # Skill z agenta-konstruktora ma być w pełni zgodny ze standardem Agent Skills (F-24).
+    build.errors.extend(
+        tr("Niezgodność ze standardem Agent Skills: {warning}").format(warning=w)
+        for w in entry.warnings
+    )
     if len(text.splitlines()) < 6:
         build.errors.append(tr("Treść skilla jest za krótka: dodaj sekcje z krokami i zasadami."))
     build.description = entry.description

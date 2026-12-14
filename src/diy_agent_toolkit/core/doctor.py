@@ -480,6 +480,16 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
     )
     for problem in registry.problems:
         report.add(section, "Problem", WARN, problem)
+    # Skille niezgodne ze standardem Agent Skills (F-24): działają, ale warto je poprawić.
+    for entry in sorted(registry.skills.values(), key=lambda s: s.name):
+        if entry.warnings:
+            report.add(
+                section,
+                tr("Skill {name}").format(name=entry.name),
+                WARN,
+                "; ".join(entry.warnings),
+                tr("Szczegóły: diy skills check {path}").format(path=entry.path),
+            )
     check_subagents(report, registry)
     if registry.untrusted:
         report.add(

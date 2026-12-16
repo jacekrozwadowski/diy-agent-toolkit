@@ -180,11 +180,11 @@ class PlainChat:
 
     def _approve(self, pending: list[ApprovalRequest]) -> None:
         chosen: dict[tuple[str, int], Decision] = {}
-        always: set[str] = set()
+        always: set[tuple[str, str]] = set()
         for request in pending:
-            decision: Decision = "approve" if request.name in always else self.ask(request)
+            decision: Decision = "approve" if request.always_key in always else self.ask(request)
             if decision == "always":
-                always.add(request.name)
+                always.add(request.always_key)
             chosen[(request.interrupt_id, request.index)] = decision
         decisions: dict[str, list[Decision]] = {}
         for key in sorted(chosen):

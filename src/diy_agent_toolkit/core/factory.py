@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from diy_agent_toolkit.core.security import SHELL_TOOL, SecuritySettings, SkillGuard
+from diy_agent_toolkit.core.security import SCRIPT_TOOL, SHELL_TOOL, SecuritySettings, SkillGuard
 from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
@@ -53,7 +53,7 @@ MEMORY_FILE = "AGENTS.md"
 # Wbudowane narzędzie do czytania PDF (F-18, dodatek [pdf]).
 PDF_TOOL = "read_pdf"
 
-APPROVAL_TOOLS = ("write_file", "edit_file", "delete", "execute", SHELL_TOOL)
+APPROVAL_TOOLS = ("write_file", "edit_file", "delete", "execute", SHELL_TOOL, SCRIPT_TOOL)
 
 # Pliki z sekretami, których agent nie może czytać ani zmieniać (N-20).
 SECRET_PATTERNS = ("/.env", "/.env.*", "/**/.env", "/**/.env.*")
@@ -83,6 +83,9 @@ class AgentOptions:
     # "allowlist" (bez człowieka: tylko komendy z listy), "all" (zgoda dana z góry, np.
     # approve: [execute] w przepływie).
     shell_mode: str = "allowlist"
+    # Skrypty skilli (F-26), jak shell_mode: "ask" (czat), "allowlist" (tylko [skills]
+    # allow), "all" (approve: [run_skill_script] w przepływie).
+    script_mode: str = "allowlist"
     # Skąd wywołanie (do dziennika narzędzi): chat, run, flow, mcp.
     log_source: str = "run"
     # Jak model czyta PDF-y (F-18): "model" (read_file) albo "text" (read_pdf).
@@ -145,6 +148,7 @@ def shell_tool(workspace: Path, options: AgentOptions) -> Any:
     """
     from langchain_core.tools import StructuredTool
 
+    from diy_agent_toolkit.core import skill_deps, skill_scripts
     from diy_agent_toolkit.core.security import command_allowed, run_command, shell_env
 
     settings = options.security.shell
@@ -159,7 +163,14 @@ def shell_tool(workspace: Path, options: AgentOptions) -> Any:
                 "uruchomić ręcznie."
             ).format(command=command)
         limit = timeout if timeout and timeout > 0 else settings.timeout
-        result = run_command(command, cwd=workspace, env=shell_env(), timeout=limit)
+        env = shell_env()
+        skill_names = [s.name for s in options.skills]
+        # Komendy agenta ze skillami widzą zależności tych skilli (F-27): skille często
+        # podają gotowe fragmenty Pythona zamiast skryptów (np. python -c "import pypdf").
+        pythonpath = skill_deps.skills_python_path(skill_names, env.get("PYTHONPATH"))
+        if pythonpath:
+            env["PYTHONPATH"] = pythonpath
+        result = run_command(command, cwd=workspace, env=env, timeout=limit)
         output = result.output.rstrip() or tr("(brak wyjścia)")
         if result.truncated:
             output += tr("\n[wyjście skrócone]")
@@ -167,6 +178,7 @@ def shell_tool(workspace: Path, options: AgentOptions) -> Any:
             output += tr("\n[przerwano po {limit} s; komenda trwała za długo]").format(limit=limit)
         elif result.exit_code:
             output += tr("\n\nKod wyjścia: {exit_code}").format(exit_code=result.exit_code)
+            output += skill_scripts.missing_module_hint(result.output, skill_names)
         return output
 
     return StructuredTool.from_function(
@@ -407,6 +419,13 @@ def build_agent(
     has_pdf = pdflib.available()
     if has_pdf:
         extra_tools.append(pdf_tool(workspace, options))
+    from diy_agent_toolkit.core import skill_scripts
+
+    script_skills = (
+        skill_scripts.skills_with_scripts(options.skills) if security.scripts.enabled else []
+    )
+    if script_skills:
+        extra_tools.append(skill_scripts.script_tool(workspace, options))
     # Każdy poziom ma własny backend: widzi tylko trasy swoich skilli (F-43).
     routes, skill_sources = skill_routes(
         f"{SKILLS_ROOT}{options.skill_prefix}/", options.skills, guard
@@ -435,6 +454,9 @@ def build_agent(
     if options.shell_mode != "ask" or not security.shell.enabled:
         # Bez powłoki nie ma narzędzia shell; bez człowieka pilnuje lista dozwolonych.
         approval_tools = [t for t in approval_tools if t != SHELL_TOOL]
+    if options.script_mode != "ask" or not script_skills:
+        # Bez człowieka skrypty pilnuje lista [skills] allow (albo zgoda przepływu).
+        approval_tools = [t for t in approval_tools if t != SCRIPT_TOOL]
     if approval_tools:
         if checkpointer is None and not options.nested:
             raise ValueError(tr("Zatwierdzanie narzędzi wymaga checkpointera."))
@@ -447,6 +469,8 @@ def build_agent(
     for note in (
         prompt_note(security, shell_mode=options.shell_mode),
         pdf_note(options, has_pdf),
+        skill_scripts.prompt_note(options, script_skills),
+        skill_scripts.deps_note(options.skills) if script_skills or security.shell.enabled else "",
     ):
         if note:
             system_prompt = f"{system_prompt.rstrip()}\n\n{note}\n"
@@ -456,6 +480,9 @@ def build_agent(
     middleware: list[Any] = [TodoListMiddleware(), invalid_tool_call_middleware()]
     if tool_log is not None:
         middleware.append(tool_log)
+    if any(s.allowed_tools for s in options.skills):
+        # allowed-tools ze SKILL.md zawęża narzędzia, gdy agent pracuje ze skillem (F-28).
+        middleware.append(skill_scripts.allowed_tools_middleware(options.skills))
 
     return create_deep_agent(
         model=model,

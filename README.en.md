@@ -384,7 +384,7 @@ max_steps = 100     # step limit of one subagent in one task (default 100)
 
 Each level has its own context, so deep trees use more tokens.
 
-**Skills from the Agent Skills standard.** A skill is a directory with a `SKILL.md` file that follows the [agentskills.io](https://agentskills.io/specification) specification, the same one used by Claude Code and deepagents. The header has `name` (lowercase letters, digits and hyphens, up to 64 characters, no `--` and no hyphen at the start or end, the same as the directory name) and `description` (up to 1024 characters), plus the optional `license`, `compatibility` (up to 500 characters), `metadata` (a text → text mapping) and `allowed-tools`. For now the toolkit only reads and shows `allowed-tools` (`diy tools list --json`); it does not narrow the tools by it. A skill that breaks the standard (e.g. has `_` in its name or fields outside the specification) keeps working, but `diy tools list` marks it with `!` and `diy doctor` shows a warning. `diy skills check` gives the details and suggests a valid name.
+**Skills from the Agent Skills standard.** A skill is a directory with a `SKILL.md` file that follows the [agentskills.io](https://agentskills.io/specification) specification, the same one used by Claude Code and deepagents. The header has `name` (lowercase letters, digits and hyphens, up to 64 characters, no `--` and no hyphen at the start or end, the same as the directory name) and `description` (up to 1024 characters), plus the optional `license`, `compatibility` (up to 500 characters), `metadata` (a text → text mapping) and `allowed-tools`. `allowed-tools` narrows the agent's tools while it works with the skill (below). A skill that breaks the standard (e.g. has `_` in its name or fields outside the specification) keeps working, but `diy tools list` marks it with `!` and `diy doctor` shows a warning. `diy skills check` gives the details and suggests a valid name.
 
 `diy skills add` installs ready-made skills from a GitHub repository, a `.zip` archive (a file or a URL) or a directory, e.g. from [anthropics/skills](https://github.com/anthropics/skills) (Apache 2.0 license):
 
@@ -396,7 +396,30 @@ diy skills add ../other-project/.diy/skills/report --force   # from a directory,
 diy skills check                              # project and user skills against the standard
 ```
 
-The toolkit downloads a GitHub repository as a zip archive over HTTPS (with the proxy and certificates from `[network]`), without the git program; `--ref` picks a branch or tag, `--path` a subdirectory. Other git repositories (a URL ending in `.git`) need the git program. Before installing, the toolkit shows each skill: whether it follows the standard, its license, the number of files and its scripts, and asks for confirmation (`--yes` skips the question). Skills with errors (e.g. no header) are skipped, and `--strict` also skips those that break the standard. By default skills go to the project's `.diy/skills/`, with `-g` to `~/.diy/skills/`; next to `SKILL.md` the toolkit writes `.diy-source.json` (source and install date). A skill is instructions the agent follows, and the agent can run its scripts when it has the shell (`[shell]`), so install skills only from sources you trust. The toolkit itself does not run skill scripts.
+The toolkit downloads a GitHub repository as a zip archive over HTTPS (with the proxy and certificates from `[network]`), without the git program; `--ref` picks a branch or tag, `--path` a subdirectory. Other git repositories (a URL ending in `.git`) need the git program. Before installing, the toolkit shows each skill: whether it follows the standard, its license, the number of files and its scripts, and asks for confirmation (`--yes` skips the question). Skills with errors (e.g. no header) are skipped, and `--strict` also skips those that break the standard. By default skills go to the project's `.diy/skills/`, with `-g` to `~/.diy/skills/`; next to `SKILL.md` the toolkit writes `.diy-source.json` (source and install date). A skill is instructions the agent follows, and the agent runs its scripts with your approval (below), so install skills only from sources you trust. After installing, the toolkit checks whether the scripts are missing anything.
+
+**Skill scripts.** When a skill has scripts (e.g. `scripts/fill_form.py` in the `pdf` skill), the agent runs them with the `run_skill_script` tool: without a shell, in the working directory, without API keys, tokens and passwords in the environment, and with a time limit. `.py` files run on the toolkit's Python, `.sh`, `.js`, `.ps1` and others through a program from PATH (`bash`, `node`, `powershell`). In chat every run waits for approval: y / n / a, where a means all scripts of this skill for the rest of the session. Without a human (`diy run`) only skills from `[skills] allow` run, and in a flow `approve: [run_skill_script]` gives the approval:
+
+```toml
+[skills]                                    # only in ~/.diy/config.toml
+scripts = true                              # false turns off the run_skill_script tool
+allow = ["pdf", "report-*"]                 # scripts of these skills run without asking (also in diy run)
+timeout = 300                               # seconds per script
+```
+
+A project file can only turn scripts off (`[skills] scripts = false`). Scripts run with your account's rights, without a sandbox, like shell commands.
+
+**Script dependencies.** Scripts often need packages the toolkit does not have (e.g. `pypdf`, `openpyxl`). The toolkit reads the skill's `requirements.txt` and the imports in its `.py` files (without running the code); `diy skills add` and `diy doctor` show what is missing. `diy skills deps` installs it:
+
+```bash
+diy skills deps --check                     # what the scripts of all skills are missing
+diy skills deps pdf                         # install for the pdf skill (asks for confirmation)
+diy skills deps pdf --package pypdf -y      # a specific package, when the import name differs
+```
+
+Packages go to `~/.diy/skill-deps/<skill>` (Windows: `C:\Users\<login>\.diy\skill-deps\<skill>`) through `pip install --target`, from prebuilt wheels only and through the proxy and certificates from `[network]`. That directory is added to `PYTHONPATH` only for that skill's scripts and for shell commands of an agent that has the skill (skills often give ready Python snippets instead of scripts), so the toolkit's environment stays untouched. The agent does not install packages itself: when something is missing, it gives you the command `diy skills deps <skill> --package <package>`. To remove a skill's dependencies, delete its directory. After a Python upgrade `diy doctor` reminds you to install them again.
+
+**`allowed-tools` narrows the tools.** When the agent reads the `SKILL.md` of a skill with `allowed-tools`, until your next message it can use only the tools from that list, the file reading tools, `write_todos` and `run_skill_script`. Any other call gets a refusal listing the allowed tools, and in chat the toolkit does not ask you to approve it. `Bash` in the list means the full shell (`shell`), so a command can e.g. write a file; every command still waits for approval. Claude Code names are translated: `Read` → `read_file`, `Write` → `write_file`, `Edit` → `edit_file`, `Bash(...)` → `shell`, `Glob`, `Grep`, `Task` → `task`. A skill without the field narrows nothing.
 
 **Skill isolation:** an agent with a `skills` field can only read the files of its own skills. This covers every file tool (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), project skills in `.diy/skills/` inside the workspace, user skills from `~/.diy/skills/` (also when `[access]` exposes `~/.diy`) and the skills of other agents and subagents. Paths are checked after resolving `..` and symlinks, and case-insensitively on Windows. This is not isolation when the agent has the shell (`[shell]`): a command can read any file your account can. Your own tools from `.diy/tools/` also run with your permissions.
 

@@ -18,6 +18,11 @@ enabled = false``), bo obce repozytorium nie powinno dawać sobie dostępu do ko
     [log]
     tools = true                         # dziennik wywołań narzędzi (F-42), domyślnie true
 
+    [skills]
+    scripts = true                       # narzędzie run_skill_script (F-26), domyślnie true
+    allow = ["pdf", "raport-*"]          # skrypty tych skilli bez pytania (też w diy run)
+    timeout = 300                        # sekundy na jeden skrypt
+
 Komendy z listy ``allow`` działają bez pytania tylko wtedy, gdy nie sklejają kilku komend
 ani nie przekierowują wyjścia (``&&``, ``|``, ``;``, ``>``, ...): ``git status && del x``
 nie pasuje do wzorca ``git status*``.
@@ -40,10 +45,14 @@ from diy_agent_toolkit.i18n import tr
 # Narzędzie agenta do komend powłoki (zgoda w przepływie: approve: [shell]).
 SHELL_TOOL = "shell"
 
+# Narzędzie agenta do skryptów skilli (F-26; zgoda w przepływie: approve: [run_skill_script]).
+SCRIPT_TOOL = "run_skill_script"
+
 # Katalog wirtualny, pod którym agent widzi katalogi spoza workspace (F-40).
 EXTRA_ROOT = "/zewn/"
 
 DEFAULT_SHELL_TIMEOUT = 120
+DEFAULT_SCRIPT_TIMEOUT = 300
 MAX_SHELL_OUTPUT = 100_000
 
 # Znaki, które sklejają komendy, przekierowują wyjście albo podstawiają wynik innej
@@ -53,6 +62,7 @@ _UNSAFE = re.compile(r"[;&|<>`\n\r]|\$\(")
 _SHELL_KEYS = {"enabled", "allow", "timeout"}
 _ACCESS_KEYS = {"read", "write"}
 _LOG_KEYS = {"tools"}
+_SKILLS_KEYS = {"scripts", "allow", "timeout"}
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,19 @@ class ShellSettings:
     enabled: bool = False
     allow: tuple[str, ...] = ()
     timeout: int = DEFAULT_SHELL_TIMEOUT
+
+
+@dataclass(frozen=True)
+class ScriptSettings:
+    """Sekcja ``[skills]``: skrypty skilli (F-26)."""
+
+    enabled: bool = True
+    # Skille (nazwy, ``*`` i ``?`` jak w plikach), których skrypty działają bez pytania.
+    allow: tuple[str, ...] = ()
+    timeout: int = DEFAULT_SCRIPT_TIMEOUT
+
+    def allowed(self, skill: str) -> bool:
+        return any(fnmatch.fnmatchcase(skill, p) for p in self.allow if p.strip())
 
 
 @dataclass(frozen=True)
@@ -80,6 +103,7 @@ class SecuritySettings:
     shell: ShellSettings = field(default_factory=ShellSettings)
     dirs: tuple[ExtraDir, ...] = ()
     tool_log: bool = True
+    scripts: ScriptSettings = field(default_factory=ScriptSettings)
 
     def with_shell(self, enabled: bool | None) -> SecuritySettings:
         """Opcja ``--shell`` / ``--no-shell`` z wiersza poleceń."""
@@ -241,6 +265,28 @@ def security_from_config(
             tr("{where}, sekcja [log]: tools musi być true albo false.").format(where=where)
         )
 
+    skills_raw = _section(user, "skills", user_path)
+    _check_keys(skills_raw, _SKILLS_KEYS, tr("{where}, sekcja [skills]").format(where=where))
+    scripts_on = skills_raw.get("scripts", True)
+    if not isinstance(scripts_on, bool):
+        raise ConfigError(
+            tr("{where}, sekcja [skills]: scripts musi być true albo false.").format(where=where)
+        )
+    script_timeout = skills_raw.get("timeout", DEFAULT_SCRIPT_TIMEOUT)
+    if (
+        not isinstance(script_timeout, int)
+        or isinstance(script_timeout, bool)
+        or script_timeout <= 0
+    ):
+        raise ConfigError(
+            tr("{where}, sekcja [skills]: timeout musi być liczbą sekund > 0.").format(where=where)
+        )
+    scripts = ScriptSettings(
+        enabled=scripts_on,
+        allow=tuple(_str_list(skills_raw.get("allow", []), where, "allow")),
+        timeout=script_timeout,
+    )
+
     if project:
         pwhere = (
             tr("Plik {project_path}").format(project_path=project_path)
@@ -261,6 +307,17 @@ def security_from_config(
             )
         if "enabled" in pshell:
             shell = replace(shell, enabled=False)
+        pskills = _section(project, "skills", project_path)
+        if set(pskills) - {"scripts"} or pskills.get("scripts", False) is not False:
+            raise ConfigError(
+                tr(
+                    "{pwhere}: projekt może tylko wyłączyć skrypty skilli ([skills] "
+                    "scripts = false)."
+                ).format(pwhere=pwhere),
+                hint=tr("Listę skilli bez pytania ustawia się w ~/.diy/config.toml."),
+            )
+        if "scripts" in pskills:
+            scripts = replace(scripts, enabled=False)
         for name in ("access", "log"):
             if name in project:
                 raise ConfigError(
@@ -269,7 +326,7 @@ def security_from_config(
                     ),
                     hint=tr("Dostęp poza workspace i dziennik ustawia użytkownik, nie projekt."),
                 )
-    return SecuritySettings(shell=shell, dirs=dirs, tool_log=tool_log)
+    return SecuritySettings(shell=shell, dirs=dirs, tool_log=tool_log, scripts=scripts)
 
 
 def prompt_note(security: SecuritySettings, *, shell_mode: str) -> str:
@@ -381,14 +438,17 @@ def _kill_tree(process: Any) -> None:
 
 
 def run_command(
-    command: str,
+    command: str | list[str],
     *,
     cwd: Path,
     env: Mapping[str, str],
     timeout: int,
     max_output: int = MAX_SHELL_OUTPUT,
 ) -> CommandResult:
-    """Uruchamia komendę w powłoce systemu (cmd.exe albo sh), wyjście jako bajty."""
+    """Uruchamia komendę w powłoce systemu (cmd.exe albo sh), wyjście jako bajty.
+
+    Lista (``[program, arg, ...]``) uruchamia program bez powłoki (skrypty skilli, F-26).
+    """
     import subprocess
 
     kwargs: dict[str, Any] = {}
@@ -398,7 +458,7 @@ def run_command(
         kwargs["start_new_session"] = True
     process = subprocess.Popen(
         command,
-        shell=True,
+        shell=isinstance(command, str),
         cwd=str(cwd),
         env=dict(env),
         stdin=subprocess.DEVNULL,

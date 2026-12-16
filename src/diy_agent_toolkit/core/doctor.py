@@ -490,6 +490,7 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
                 "; ".join(entry.warnings),
                 tr("Szczegóły: diy skills check {path}").format(path=entry.path),
             )
+    check_skill_deps(report, registry, settings)
     check_subagents(report, registry)
     if registry.untrusted:
         report.add(
@@ -499,6 +500,37 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
             tr("własny kod projektu (.diy/) nie jest wczytywany, bo katalog nie jest zaufany"),
             tr("Zaufaj mu poleceniem: diy tools trust"),
         )
+
+
+def check_skill_deps(report: Report, registry: Any, settings: config.Settings) -> None:
+    """Zależności skryptów skilli (F-27): brakujące pakiety i stara wersja Pythona."""
+    from diy_agent_toolkit.core import skill_deps
+    from diy_agent_toolkit.core.skill_scripts import skills_with_scripts
+
+    with_scripts = skills_with_scripts(registry.skills.values())
+    if not with_scripts:
+        return
+    section = tr("Projekt")
+    if not settings.security.scripts.enabled:
+        report.add(
+            section,
+            tr("Skrypty skilli"),
+            INFO,
+            tr("wyłączone ([skills] scripts = false); skille ze skryptami: {x}").format(
+                x=", ".join(s.name for s in with_scripts)
+            ),
+        )
+        return
+    for entry in with_scripts:
+        deps = skill_deps.check(entry.name, entry.path)
+        if not deps.ok:
+            report.add(
+                section,
+                tr("Skrypty skilla {name}").format(name=entry.name),
+                WARN,
+                deps.summary(),
+                tr("Zainstaluj: diy skills deps {name}").format(name=entry.name),
+            )
 
 
 def check_subagents(report: Report, registry: Any) -> None:

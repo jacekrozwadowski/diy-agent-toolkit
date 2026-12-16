@@ -1,4 +1,5 @@
-"""``diy skills``: import skilli (F-25) i sprawdzanie zgodności ze standardem (F-24)."""
+"""``diy skills``: import skilli (F-25), sprawdzanie zgodności ze standardem (F-24)
+i zależności skryptów skilli (F-27)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
     from diy_agent_toolkit.core.skill_import import Candidate
 
 app = typer.Typer(
-    help=tr("Skille zgodne ze standardem Agent Skills: import i sprawdzanie."),
+    help=tr("Skille zgodne ze standardem Agent Skills: import, sprawdzanie i zależności."),
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
@@ -223,7 +224,8 @@ def add_cmd(
             "\n"
             + tr(
                 "Skill to instrukcje dla agenta. Agent wykonuje je jak polecenia użytkownika, "
-                "a skrypty skilla może uruchomić, gdy ma włączoną powłokę ([shell]). "
+                "a skrypty skilla uruchamia narzędziem run_skill_script, za Twoją zgodą przy "
+                "każdym uruchomieniu (albo bez pytania dla skilli z [skills] allow). "
                 "Instaluj tylko skille ze źródeł, którym ufasz."
             )
         )
@@ -240,12 +242,28 @@ def add_cmd(
         for c in ready:
             target = si.install(c, base, src, force=force)
             print(tr("Zainstalowano {name} → {target}").format(name=c.name, target=target))
+            _report_deps(c.name, target)
     print(
         tr("Sprawdź: {COMMAND_NAME} tools list · użyj w czacie: {COMMAND_NAME}").format(
             COMMAND_NAME=COMMAND_NAME
         )
     )
     return 1 if rejected else 0
+
+
+def _report_deps(name: str, path: Path) -> None:
+    """Po instalacji: czego brakuje skryptom skilla (F-27)."""
+    from diy_agent_toolkit.core import skill_deps
+
+    report = skill_deps.check(name, path)
+    if report.ok:
+        return
+    print(tr("  ! {summary}").format(summary=report.summary()))
+    print(
+        tr("    Zainstaluj je osobno dla tego skilla: {COMMAND_NAME} skills deps {name}").format(
+            COMMAND_NAME=COMMAND_NAME, name=name
+        )
+    )
 
 
 def _check_dirs(target: Path) -> list[Path]:
@@ -326,3 +344,147 @@ def check_cmd(
         )
     )
     return 1 if bad else 0
+
+
+def _deps_line(report: Any) -> str:
+    return tr("{status:<5} {name}  {detail}").format(
+        status="OK" if report.ok else tr("BRAK"),
+        name=report.skill,
+        detail=report.summary() if not report.ok else tr("(zależności na miejscu)"),
+    )
+
+
+@app.command(
+    "deps",
+    help=tr(
+        "Sprawdź i zainstaluj zależności skryptów skilla (requirements.txt i importy) do "
+        "~/.diy/skill-deps/<skill>, tylko z gotowych wheeli, przez proxy z [network]."
+    ),
+    epilog=tr(
+        "Przykłady: diy skills deps pdf · diy skills deps --check · diy skills deps pdf "
+        "--package pypdf -y. Usunięcie zależności skilla: skasuj jego katalog w "
+        "~/.diy/skill-deps/."
+    ),
+)
+@guarded
+def deps_cmd(
+    name: Annotated[
+        str | None, typer.Argument(help=tr("Nazwa skilla (bez nazwy: wszystkie skille)."))
+    ] = None,
+    check_only: Annotated[
+        bool, typer.Option("--check", help=tr("Tylko sprawdź, niczego nie instaluj."))
+    ] = False,
+    package: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--package",
+            "-p",
+            help=tr("Zainstaluj ten pakiet zamiast wykrytych (można powtarzać)."),
+        ),
+    ] = None,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help=tr("Nie pytaj o potwierdzenie."))
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help=tr("Wynik jako JSON."))] = False,
+    workspace: WorkspaceOpt = None,
+) -> int:
+    from diy_agent_toolkit.core import config, skill_deps
+    from diy_agent_toolkit.core import registry as reg
+
+    root = _workspace(workspace)
+    config.load_env_files(root)
+    settings = config.load_settings(root)
+    registry = reg.load_registry(root, settings, with_mcp=False)
+    if name is not None:
+        skill_deps.ensure_known(name, registry.skills)
+        entries = [registry.skills[name]]
+    else:
+        if package:
+            raise ConfigError(tr("--package wymaga nazwy skilla."))
+        entries = sorted(registry.skills.values(), key=lambda s: s.name)
+    reports = [skill_deps.check(e.name, e.path) for e in entries]
+    if name is None:
+        reports = [r for r in reports if r.has_python or r.requirements]
+
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "skills": [
+                        {
+                            "name": r.skill,
+                            "ok": r.ok,
+                            "target": str(r.target),
+                            "requirements": r.requirements,
+                            "missing_requirements": r.missing_requirements,
+                            "missing_imports": r.missing_imports,
+                            "stale_python": r.stale,
+                            "to_install": r.to_install(),
+                        }
+                        for r in reports
+                    ]
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0 if all(r.ok for r in reports) else 1
+    if not reports:
+        print(tr("Żaden skill nie ma skryptów Pythona ani pliku requirements.txt."))
+        return 0
+    for report in reports:
+        print(_deps_line(report))
+        for module, files in report.missing_imports.items():
+            print(
+                tr("      {module} → pakiet {pip} (import w {files})").format(
+                    module=module, pip=skill_deps.pip_name(module), files=", ".join(files[:3])
+                )
+            )
+    if check_only:
+        return 0 if all(r.ok for r in reports) else 1
+
+    todo = [(r, list(package) if package else r.to_install()) for r in reports]
+    todo = [(r, names) for r, names in todo if names]
+    if not todo:
+        print(tr("Nic do zainstalowania."))
+        return 0
+    print()
+    for report, names in todo:
+        print(
+            tr("Do zainstalowania dla {skill}: {names}").format(
+                skill=report.skill, names=", ".join(names)
+            )
+        )
+        print(tr("  katalog: {target}").format(target=report.target))
+    print(
+        tr(
+            "Pakiety pochodzą z PyPI (albo indeksu z ustawień pip) i trafią tylko do "
+            "katalogów skilli; toolkit ich nie importuje. Instaluję wyłącznie gotowe wheele."
+        )
+    )
+    if any(r.missing_imports and not package for r, _ in todo):
+        print(
+            tr(
+                "Nazwy pakietów odgadnięto z importów: jeśli któraś jest zła, podaj właściwą "
+                "przez --package."
+            )
+        )
+    if not yes:
+        if not sys.stdin.isatty():
+            raise ConfigError(
+                tr("Potrzebne potwierdzenie instalacji."),
+                hint=tr("Bez terminala dodaj --yes."),
+            )
+        if not ask_yes_no(tr("Zainstalować?")):
+            print(tr("Anulowano."))
+            return 1
+    if settings.network.proxy:
+        eprint(settings.network.describe())
+    for report, names in todo:
+        eprint(tr("Instaluję zależności skilla {skill}…").format(skill=report.skill))
+        skill_deps.install(
+            report, settings.network, packages=names, echo=lambda line: eprint(f"  $ {line}")
+        )
+        after = skill_deps.check(report.skill, report.path)
+        print(_deps_line(after))
+    return 0

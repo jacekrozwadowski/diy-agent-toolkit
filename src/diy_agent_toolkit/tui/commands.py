@@ -93,6 +93,10 @@ def tools_text(session: ChatSession) -> str:
         note += tr("; zatwierdzone na stałe w tej sesji: {x}").format(
             x=", ".join(sorted(session.always_allowed))
         )
+    if session.always_skills:
+        note += tr("; skrypty skilli zatwierdzone w tej sesji: {x}").format(
+            x=", ".join(sorted(session.always_skills))
+        )
     if session.always_commands:
         note += tr("; komendy zatwierdzone w tej sesji: {x}").format(
             x=", ".join(sorted(session.always_commands))

@@ -301,7 +301,7 @@ class ApprovalScreen(ModalScreen[Decision]):
                     tr(
                         "t: tak · n lub Esc: nie · z: zawsze dla {name} w tej sesji · ↑↓ "
                         "PgUp PgDn: przewijanie podglądu"
-                    ).format(name=request.name)
+                    ).format(name=request.always_label)
                 ),
                 id="approval-keys",
             )

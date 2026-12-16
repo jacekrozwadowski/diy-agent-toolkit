@@ -150,6 +150,7 @@ class ResolvedAgent:
             security=settings.security,
             # Czat pyta o komendy spoza listy dozwolonych; bez człowieka działa tylko lista.
             shell_mode="ask" if approval else "allowlist",
+            script_mode="ask" if approval else "allowlist",
             log_source=log_source,
             pdf_mode=pdf_mode,
             skill_guard=self.skill_guard(),

@@ -182,7 +182,9 @@ Stan z 12 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026)
 | Wyłączenie weryfikacji certyfikatu HTTPS w profilu (`verify_ssl = false`) dla serwera z certyfikatem self-signed, z ostrzeżeniami, **zrobione** | F-37 |
 | Skille zgodne ze standardem Agent Skills (agentskills.io): walidacja nazwy i pól, pola opcjonalne, ostrzeżenia w `diy tools list` i `diy doctor`, `diy skills check`, **zrobione** | F-24 |
 | `diy skills add`: import skilli z GitHuba (zip przez HTTPS, bez gita), archiwum `.zip`, katalogu lub repozytorium git, z podglądem i pytaniem o zaufanie, **zrobione** | F-25 |
-| Uruchamianie skryptów skilli przez zgodę i zawężanie narzędzi według `allowed-tools` (następny krok) | — |
+| Uruchamianie skryptów skilli narzędziem `run_skill_script` za zgodą (w czacie „zawsze dla tego skilla”, bez człowieka lista `[skills] allow`), bez kluczy API, z limitem czasu, **zrobione** | F-26 |
+| Zależności skryptów skilli: wykrywanie braków (`requirements.txt` i importy), `diy skills deps` instaluje gotowe wheele do `~/.diy/skill-deps/<skill>`, ostrzeżenia w `diy skills add` i `diy doctor`, **zrobione** | F-27 |
+| `allowed-tools` ze `SKILL.md` zawęża narzędzia agenta, gdy pracuje ze skillem, **zrobione** | F-28 |
 
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 

@@ -41,7 +41,7 @@ from diy_agent_toolkit.core.flows import (
     load_python_module,
 )
 from diy_agent_toolkit.core.runner import ToolCall
-from diy_agent_toolkit.core.security import SHELL_TOOL
+from diy_agent_toolkit.core.security import SCRIPT_TOOL, SHELL_TOOL
 from diy_agent_toolkit.i18n import tr
 
 if TYPE_CHECKING:
@@ -656,7 +656,9 @@ class FlowEngine:
             # Komendy powłoki (F-41): approve: [shell] daje zgodę na wszystkie, bez niej
             # działają tylko komendy z listy dozwolonych; przepływ nie przerywa się na nich.
             shell_mode = "allowlist" if SHELL_TOOL in need else "all"
-            need = [t for t in need if t not in (SHELL_TOOL, "execute")]
+            # Skrypty skilli (F-26) tak samo: approve: [run_skill_script] albo [skills] allow.
+            script_mode = "allowlist" if SCRIPT_TOOL in need else "all"
+            need = [t for t in need if t not in (SHELL_TOOL, "execute", SCRIPT_TOOL)]
             if level.read_only:
                 need = [t for t in need if t not in _WRITE_TOOLS]
             granted = [t for t in tools if t not in need]
@@ -666,6 +668,7 @@ class FlowEngine:
                 level,
                 approval_tools=tuple(need),
                 shell_mode=shell_mode,
+                script_mode=script_mode,
                 system_prompt=level.system_prompt + flow_prompt(granted),
             )
 

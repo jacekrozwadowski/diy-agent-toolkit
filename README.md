@@ -382,7 +382,7 @@ max_steps = 100     # limit kroków jednego podagenta w jednym zadaniu (domyśln
 
 Każdy poziom ma własny kontekst, więc głębokie drzewa zużywają więcej tokenów.
 
-**Skille ze standardu Agent Skills.** Skill to katalog z plikiem `SKILL.md` zgodny ze specyfikacją [agentskills.io](https://agentskills.io/specification), tą samą co w Claude Code i deepagents. Nagłówek ma pola `name` (małe litery, cyfry i myślniki, do 64 znaków, bez `--` i myślnika na początku lub końcu, taka sama jak nazwa katalogu) i `description` (do 1024 znaków), a opcjonalnie `license`, `compatibility` (do 500 znaków), `metadata` (słownik tekst → tekst) i `allowed-tools`. Pole `allowed-tools` toolkit na razie tylko wczytuje i pokazuje (`diy tools list --json`), nie zawęża według niego narzędzi. Skill, który łamie standard (np. ma `_` w nazwie albo pola spoza specyfikacji), działa dalej, ale `diy tools list` oznacza go `!`, a `diy doctor` pokazuje ostrzeżenie. Szczegóły i podpowiedź poprawnej nazwy daje `diy skills check`.
+**Skille ze standardu Agent Skills.** Skill to katalog z plikiem `SKILL.md` zgodny ze specyfikacją [agentskills.io](https://agentskills.io/specification), tą samą co w Claude Code i deepagents. Nagłówek ma pola `name` (małe litery, cyfry i myślniki, do 64 znaków, bez `--` i myślnika na początku lub końcu, taka sama jak nazwa katalogu) i `description` (do 1024 znaków), a opcjonalnie `license`, `compatibility` (do 500 znaków), `metadata` (słownik tekst → tekst) i `allowed-tools`. Pole `allowed-tools` zawęża narzędzia agenta, gdy pracuje ze skillem (niżej). Skill, który łamie standard (np. ma `_` w nazwie albo pola spoza specyfikacji), działa dalej, ale `diy tools list` oznacza go `!`, a `diy doctor` pokazuje ostrzeżenie. Szczegóły i podpowiedź poprawnej nazwy daje `diy skills check`.
 
 Gotowe skille instaluje `diy skills add` z repozytorium GitHub, archiwum `.zip` (plik albo adres) albo katalogu, np. z [anthropics/skills](https://github.com/anthropics/skills) (licencja Apache 2.0):
 
@@ -394,7 +394,30 @@ diy skills add ../inny-projekt/.diy/skills/raport --force   # z katalogu, nadpis
 diy skills check                              # zgodność skilli projektu i użytkownika ze standardem
 ```
 
-Repozytorium GitHub toolkit pobiera jako archiwum zip przez HTTPS (z proxy i certyfikatami z `[network]`), bez programu git; `--ref` wybiera gałąź lub tag, `--path` podkatalog. Inne repozytoria git (adres z końcówką `.git`) wymagają programu git. Przed instalacją toolkit pokazuje każdy skill: zgodność ze standardem, licencję, liczbę plików i skrypty, i pyta o potwierdzenie (`--yes` pomija pytanie). Skille z błędami (np. bez nagłówka) są pomijane, a `--strict` pomija też te, które łamią standard. Domyślnie skille trafiają do `.diy/skills/` projektu, z `-g` do `~/.diy/skills/`; obok `SKILL.md` toolkit zapisuje `.diy-source.json` (źródło i data instalacji). Skill to instrukcje, które agent wykonuje, a jego skrypty agent może uruchomić, gdy ma powłokę (`[shell]`), więc instaluj skille tylko ze źródeł, którym ufasz. Toolkit sam nie uruchamia skryptów skilli.
+Repozytorium GitHub toolkit pobiera jako archiwum zip przez HTTPS (z proxy i certyfikatami z `[network]`), bez programu git; `--ref` wybiera gałąź lub tag, `--path` podkatalog. Inne repozytoria git (adres z końcówką `.git`) wymagają programu git. Przed instalacją toolkit pokazuje każdy skill: zgodność ze standardem, licencję, liczbę plików i skrypty, i pyta o potwierdzenie (`--yes` pomija pytanie). Skille z błędami (np. bez nagłówka) są pomijane, a `--strict` pomija też te, które łamią standard. Domyślnie skille trafiają do `.diy/skills/` projektu, z `-g` do `~/.diy/skills/`; obok `SKILL.md` toolkit zapisuje `.diy-source.json` (źródło i data instalacji). Skill to instrukcje, które agent wykonuje, a jego skrypty agent uruchamia za Twoją zgodą (niżej), więc instaluj skille tylko ze źródeł, którym ufasz. Po instalacji toolkit sprawdza, czy skryptom niczego nie brakuje.
+
+**Skrypty skilli.** Gdy skill ma skrypty (np. `scripts/fill_form.py` w skillu `pdf`), agent uruchamia je narzędziem `run_skill_script`: bez powłoki, w katalogu roboczym, bez kluczy API, tokenów i haseł w środowisku i z limitem czasu. Pliki `.py` działają na Pythonie toolkitu, a `.sh`, `.js`, `.ps1` i inne przez program z PATH (`bash`, `node`, `powershell`). W czacie każde uruchomienie czeka na zgodę: t / n / z, gdzie z oznacza wszystkie skrypty tego skilla do końca sesji. Bez człowieka (`diy run`) działają tylko skille z listy `[skills] allow`, a w przepływie zgodę daje `approve: [run_skill_script]`:
+
+```toml
+[skills]                                    # tylko w ~/.diy/config.toml
+scripts = true                              # false wyłącza narzędzie run_skill_script
+allow = ["pdf", "raport-*"]                 # skrypty tych skilli bez pytania (też w diy run)
+timeout = 300                               # sekundy na jeden skrypt
+```
+
+Plik projektu może tylko wyłączyć skrypty (`[skills] scripts = false`). Skrypty działają z prawami Twojego konta, bez piaskownicy, tak jak komendy powłoki.
+
+**Zależności skryptów.** Skrypty często potrzebują pakietów, których toolkit nie ma (np. `pypdf`, `openpyxl`). Toolkit czyta `requirements.txt` skilla i importy w jego plikach `.py` (bez uruchamiania kodu), a braki pokazują `diy skills add` i `diy doctor`. Instaluje je `diy skills deps`:
+
+```bash
+diy skills deps --check                     # czego brakuje skryptom wszystkich skilli
+diy skills deps pdf                         # instalacja dla skilla pdf (pyta o potwierdzenie)
+diy skills deps pdf --package pypdf -y      # konkretny pakiet, gdy nazwa z importu jest inna
+```
+
+Pakiety trafiają do `~/.diy/skill-deps/<skill>` (Windows: `C:\Users\<login>\.diy\skill-deps\<skill>`) przez `pip install --target`, tylko z gotowych wheeli i przez proxy i certyfikaty z `[network]`. Ten katalog trafia do `PYTHONPATH` tylko skryptów tego skilla oraz komend powłoki agenta, który ma ten skill (skille często podają gotowe fragmenty Pythona zamiast skryptów), więc środowisko toolkitu zostaje nietknięte. Agent nie instaluje pakietów sam: gdy czegoś brakuje, podaje Ci polecenie `diy skills deps <skill> --package <pakiet>`. Żeby usunąć zależności skilla, skasuj jego katalog. Po zmianie wersji Pythona `diy doctor` przypomni o ponownej instalacji.
+
+**`allowed-tools` zawęża narzędzia.** Gdy agent przeczyta `SKILL.md` skilla z polem `allowed-tools`, do następnej Twojej wiadomości może użyć tylko narzędzi z tej listy, narzędzi do czytania plików, `write_todos` i `run_skill_script`. Inne wywołanie dostaje odmowę z listą dozwolonych narzędzi, a w czacie toolkit nie pyta Cię o nie o zgodę. `Bash` w tej liście oznacza pełną powłokę (`shell`), więc komendą da się np. zapisać plik; każda komenda i tak czeka na zgodę. Nazwy z Claude Code są tłumaczone: `Read` → `read_file`, `Write` → `write_file`, `Edit` → `edit_file`, `Bash(...)` → `shell`, `Glob`, `Grep`, `Task` → `task`. Skill bez tego pola niczego nie zawęża.
 
 **Izolacja skilli:** agent z polem `skills` może czytać tylko pliki swoich skilli. Dotyczy to wszystkich narzędzi plikowych (`ls`, `read_file`, `glob`, `grep`, `read_pdf`), skilli projektu w `.diy/skills/` w katalogu roboczym, skilli użytkownika z `~/.diy/skills/` (także gdy `[access]` udostępnia `~/.diy`) i skilli innych agentów i podagentów. Ścieżki są sprawdzane po rozwiązaniu `..` i symlinków, a na Windows bez rozróżniania wielkości liter. To nie jest izolacja, gdy agent ma powłokę (`[shell]`): komenda może przeczytać każdy plik, do którego masz dostęp. Własne narzędzia z `.diy/tools/` też działają z Twoimi uprawnieniami.
 

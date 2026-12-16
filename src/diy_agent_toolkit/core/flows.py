@@ -1175,7 +1175,8 @@ def _check_step(
             need = [
                 t
                 for t in tools
-                if not _approved(t, patterns) and t not in ("delete", "execute", "shell")
+                if not _approved(t, patterns)
+                and t not in ("delete", "execute", "shell", "run_skill_script")
             ]
             if need:
                 report.warnings.append(

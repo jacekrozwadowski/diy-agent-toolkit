@@ -629,7 +629,7 @@ class ChatApp(App[None]):
                 if decision == "always":
                     # Kolejne prośby o to samo narzędzie zatwierdzamy bez pytania.
                     for other in list(queue):
-                        if other.name == request.name:
+                        if other.always_key == request.always_key:
                             queue.remove(other)
                             chosen[(other.interrupt_id, other.index)] = "approve"
                 ask_next()

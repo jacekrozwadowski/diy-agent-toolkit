@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from diy_agent_toolkit.core.config import Profile, Settings
 from diy_agent_toolkit.core.factory import build_agent
 from diy_agent_toolkit.core.runner import ToolCall
-from diy_agent_toolkit.core.security import SHELL_TOOL
+from diy_agent_toolkit.core.security import SCRIPT_TOOL, SHELL_TOOL
 from diy_agent_toolkit.core.threads import ThreadInfo, ThreadStore, new_thread_id
 from diy_agent_toolkit.i18n import tr
 
@@ -145,6 +145,25 @@ class ApprovalRequest:
         value = self.args.get("file_path") or self.args.get("path")
         return str(value) if value else None
 
+    @property
+    def always_key(self) -> tuple[str, str]:
+        """Czego dotyczy „zawsze w tej sesji”: komenda, skill (skrypty) albo narzędzie."""
+        if self.name == SHELL_TOOL:
+            return ("command", _command_of(self))
+        if self.name == SCRIPT_TOOL:
+            return ("skill", str(self.args.get("skill", "")).strip())
+        return ("tool", self.name)
+
+    @property
+    def always_label(self) -> str:
+        """Do podpowiedzi w oknie zgody: „zawsze dla …”."""
+        kind, value = self.always_key
+        if kind == "skill":
+            return tr("skryptów skilla {skill}").format(skill=value)
+        if kind == "command":
+            return tr("tej komendy")
+        return self.name
+
     def summary(self) -> str:
         labels = {
             "write_file": tr("Zapis pliku"),
@@ -154,6 +173,12 @@ class ApprovalRequest:
             SHELL_TOOL: tr("Komenda"),
         }
         label = labels.get(self.name, tr("Narzędzie {name}").format(name=self.name))
+        if self.name == SCRIPT_TOOL:
+            args = self.args.get("arguments") or []
+            shown = " ".join(str(a) for a in args) if isinstance(args, list) else str(args)
+            return tr("Skrypt skilla {skill}: {script}").format(
+                skill=self.args.get("skill", "?"), script=self.args.get("script", "?")
+            ) + (f" {shown}" if shown else "")
         if self.name in ("execute", SHELL_TOOL):
             return f"{label}: {self.args.get('command', '')}"
         return f"{label}: {self.path}" if self.path else ToolCall(self.name, self.args).preview()
@@ -314,6 +339,8 @@ class ChatSession:
         self.always_allowed: set[str] = set()
         # Komendy powłoki zatwierdzone „zawsze w tej sesji” (dokładnie ta komenda, F-41).
         self.always_commands: set[str] = set()
+        # Skille, których skrypty użytkownik zatwierdził „zawsze w tej sesji” (F-26).
+        self.always_skills: set[str] = set()
         self.usage: dict[str, int] = {}
         self._cancel = threading.Event()
         self._seen: tuple[set[str], set[str], set[str]] = (set(), set(), set())
@@ -336,11 +363,19 @@ class ChatSession:
         self.approval_tools = tuple(
             t
             for t in options.approval_tools
-            if t != "execute" and (t != SHELL_TOOL or options.security.shell.enabled)
+            if t != "execute"
+            and (t != SHELL_TOOL or options.security.shell.enabled)
+            and (t != SCRIPT_TOOL or self._has_scripts(options))
         )
         return build_agent(
             self._model_factory(self.profile), options, checkpointer=self.store.checkpointer
         )
+
+    @staticmethod
+    def _has_scripts(options: Any) -> bool:
+        from diy_agent_toolkit.core.skill_scripts import skills_with_scripts
+
+        return options.security.scripts.enabled and bool(skills_with_scripts(options.skills))
 
     @property
     def agent(self) -> Any:
@@ -455,6 +490,8 @@ class ChatSession:
                 if decision == "always":
                     if request is not None and request.name == SHELL_TOOL:
                         self.always_commands.add(_command_of(request))
+                    elif request is not None and request.name == SCRIPT_TOOL:
+                        self.always_skills.add(request.always_key[1])
                     elif request is not None:
                         self.always_allowed.add(request.name)
                     decision = "approve"
@@ -475,6 +512,18 @@ class ChatSession:
             payload[interrupt_id] = {"decisions": converted}
         return Command(resume=payload)
 
+    def _skill_blocks(self, request: ApprovalRequest) -> bool:
+        skills = [s for s in self.resolved.skills if s.allowed_tools]
+        if not skills:
+            return False
+        from diy_agent_toolkit.core.skill_scripts import blocked
+
+        try:
+            messages = self._agent.get_state(self._config).values.get("messages", [])
+        except Exception:  # pragma: no cover - stan zawsze jest przy przerwaniu
+            return False
+        return blocked(messages, skills, request.name)
+
     def _auto_approved(self, request: ApprovalRequest) -> bool:
         """Zgoda bez pytania: „zawsze w tej sesji” albo komenda z listy dozwolonych."""
         if request.name == SHELL_TOOL:
@@ -484,6 +533,9 @@ class ChatSession:
             return command in self.always_commands or command_allowed(
                 command, self.settings.security.shell.allow
             )
+        if request.name == SCRIPT_TOOL:
+            skill = request.always_key[1]
+            return skill in self.always_skills or self.settings.security.scripts.allowed(skill)
         return request.name in self.always_allowed
 
     def _log_rejected(self, request: ApprovalRequest) -> None:
@@ -540,7 +592,9 @@ class ChatSession:
             by_interrupt: dict[str, list[ApprovalRequest]] = {}
             for request in pending:
                 by_interrupt.setdefault(request.interrupt_id, []).append(request)
-            if all(self._auto_approved(r) for r in pending):
+            # Narzędzie zabronione przez allowed-tools skilla (F-28) i tak dostanie odmowę,
+            # więc nie pytamy o nie człowieka.
+            if all(self._auto_approved(r) or self._skill_blocks(r) for r in pending):
                 payload = self._resume_command(
                     {key: ["approve"] * len(items) for key, items in by_interrupt.items()}
                 )

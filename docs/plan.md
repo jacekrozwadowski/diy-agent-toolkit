@@ -161,7 +161,7 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 
 Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach.
 
-Stan z 12 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026) i 1.1.0 (12 grudnia 2026); lista zmian w [CHANGELOG.md](../CHANGELOG.md).
+Stan z 16 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026), 1.1.0 (12 grudnia 2026) i 1.2.0 (16 grudnia 2026); lista zmian w [CHANGELOG.md](../CHANGELOG.md).
 
 **Wydanie 1.1** (zakres ustalony 11 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-11)): cały zakres zrobiony, wydane 12 grudnia 2026 jako 1.1.0.
 
@@ -175,7 +175,7 @@ Stan z 12 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026)
 | Izolacja skilli: pole `skills` ogranicza odczyt plików skilli (`read_file`, `glob`, `grep`, podkatalogi, `/.diy/skills/`, trasy innych agentów), a nie tylko listę; ścieżki sprawdzane po rozwiązaniu, bez wielkości liter na Windows, **zrobione** | F-43 |
 | Testy scenariuszy na modelu lokalnym: atrapa Ollamy w testach automatycznych (CI bez modelu i bez GPU), testy z prawdziwą Ollamą (`pytest -m local`), instrukcja Ollamy w Dockerze na CPU i lista modeli do prób, naprawa zepsutego JSON-u argumentów narzędzi, **zrobione** | ryzyko „model lokalny słabo wywołuje narzędzia” |
 
-**Wydanie 1.2** (zakres otwarty 14 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-12)):
+**Wydanie 1.2** (zakres otwarty 14 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-12)): cały zakres zrobiony, wydane 16 grudnia 2026 jako 1.2.0.
 
 | Zakres | Wymagania |
 | --- | --- |

@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
+Trzecie wydanie: wyłączanie weryfikacji certyfikatu HTTPS w profilu, skille zgodne ze standardem Agent Skills (agentskills.io) z instalacją `diy skills add`, skrypty skilli z własnymi zależnościami i zawężanie narzędzi przez `allowed-tools`. Bez zmian niezgodnych wstecz: dotychczasowe `config.toml`, `.env`, agenci, narzędzia, skille i przepływy z 1.1.0 działają bez zmian. Nowe pole profilu `verify_ssl` i sekcja `[skills]` są opcjonalne; bez nowych zależności i dodatków.
+
+Third release: per-profile switch to turn off HTTPS certificate verification, Agent Skills (agentskills.io) compliant skills with `diy skills add`, skill scripts with their own dependencies and tool narrowing via `allowed-tools`. No breaking changes: `config.toml`, `.env`, agents, tools, skills and flows from 1.1.0 keep working.
+
+### Aktualizacja / Upgrade
+- `pip install --upgrade diy_agent_toolkit-1.2.0-py3-none-any.whl` (z dodatkami jak wcześniej, np. `"...whl[mcp,pdf,keyring]"`). Po aktualizacji `diy doctor` pokazuje m.in. skille niezgodne ze standardem, brakujące zależności skryptów skilli i profile z `verify_ssl = false`.
+- Skille z 1.0/1.1 działają dalej. Jeśli `diy tools list` oznacza skill `!`, `diy skills check` pokaże, co poprawić (najczęściej `_` w nazwie zamiast `-`).
+- Agent, którego skille mają katalog ze skryptami, dostaje nowe narzędzie `run_skill_script`; w czacie każde uruchomienie czeka na zgodę, a w `diy run` i przepływach skrypty działają tylko po wpisaniu skilla do `[skills] allow` albo `approve: [run_skill_script]`. `[skills] scripts = false` wyłącza skrypty całkowicie.
+- Skill z polem `allowed-tools` zawęża narzędzia agenta po przeczytaniu jego `SKILL.md` (F-28). Jeśli agent nagle dostaje odmowę narzędzia przy pracy ze skillem, dopisz to narzędzie do `allowed-tools` albo usuń to pole.
+
 ### Sieć / Network
 - Pole profilu `verify_ssl = false` (F-37) wyłącza weryfikację certyfikatu HTTPS serwera modelu tylko dla tego profilu, np. dla firmowego LiteLLM z certyfikatem self-signed. Działa u wszystkich dostawców (`openai`, `openai-compatible`, `anthropic`, `mistral`) i razem z proxy z `[network]`; pozostałe profile, narzędzia, serwery MCP i przepływy dalej sprawdzają certyfikaty. Ostrzeżenie przy starcie (stderr w `diy run`, przepływach i serwerze MCP; ekran startowy czatu i `/model`) i w `diy doctor`. Dozwolone tylko w `~/.diy/config.toml`: plik projektu nie może wyłączyć weryfikacji. Podpowiedź przy błędzie certyfikatu wspomina tę opcję jako ostateczność.
 - Profile field `verify_ssl = false` (F-37) turns off HTTPS certificate verification of the model server for that profile only (e.g. a company LiteLLM with a self-signed certificate). Works with all providers and with the `[network]` proxy; startup and `diy doctor` warnings; allowed only in the user config.

@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from diy_agent_toolkit.core.agents import AgentDef
     from diy_agent_toolkit.core.config import Settings
     from diy_agent_toolkit.core.mcp import McpServer
+    from diy_agent_toolkit.core.plugins import Plugin
 
 TOOLS_DIR = "tools"
 SKILLS_DIR = "skills"
@@ -112,6 +113,10 @@ def needs_trust(workspace: Path) -> bool:
     tools = project_dir(workspace) / TOOLS_DIR
     if tools.is_dir() and any(_tool_files(tools)):
         return True
+    from diy_agent_toolkit.core import plugins
+
+    if any(p.scope == PROJECT and p.has_code for p in plugins.installed(workspace).plugins):
+        return True
     return bool(config.project_mcp_servers(workspace))
 
 
@@ -161,11 +166,48 @@ def _module_name(scope: str, path: Path) -> str:
     return f"diy_user_tools.{tag}.{safe}"
 
 
-def load_module_tools(path: Path, scope: str) -> list[BaseTool]:
-    """Importuje plik narzędzia i zwraca obiekty ``BaseTool`` z poziomu modułu."""
+PLUGIN_PACKAGE = "diy_plugin_tools"
+
+
+def plugin_package(plugin: str, folder: Path) -> str:
+    """Pakiet z narzędziami pluginu (``diy_plugin_tools.<nazwa>``).
+
+    Każdy plugin ma własną przestrzeń nazw, więc pliki narzędzi dwóch pluginów o tej samej
+    nazwie się nie mieszają, a wspólny kod da się importować względnie
+    (``from ._klient import polacz``).
+    """
+    import types
+
+    if PLUGIN_PACKAGE not in sys.modules:
+        root = types.ModuleType(PLUGIN_PACKAGE)
+        root.__path__ = []
+        sys.modules[PLUGIN_PACKAGE] = root
+    safe = re.sub(r"\W", "_", plugin)
+    name = f"{PLUGIN_PACKAGE}.{safe}"
+    # Za każdym wczytaniem rejestru świeży pakiet: zmiany we wspólnych modułach pluginu
+    # (np. podpiętego przez --link) są widoczne bez restartu procesu.
+    for key in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
+        sys.modules.pop(key, None)
+    package = types.ModuleType(name)
+    package.__path__ = [str(folder)]
+    package.__package__ = name
+    sys.modules[name] = package
+    return name
+
+
+def load_module_tools(path: Path, scope: str, package: str | None = None) -> list[BaseTool]:
+    """Importuje plik narzędzia i zwraca obiekty ``BaseTool`` z poziomu modułu.
+
+    ``package`` (pluginy): moduł trafia do tego pakietu, a katalog narzędzi jest dokładany
+    na koniec ``sys.path``, żeby plik pluginu nie zasłonił pakietu z PyPI.
+    """
     from langchain_core.tools import BaseTool
 
-    name = _module_name(scope, path)
+    if package is not None:
+        stem = re.sub(r"\W", "_", path.stem)
+        name = f"{package}.{stem}"
+    else:
+        name = _module_name(scope, path)
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise ImportError(tr("nie da się wczytać {path}").format(path=path))
@@ -174,7 +216,10 @@ def load_module_tools(path: Path, scope: str) -> list[BaseTool]:
     folder = str(path.parent)
     added = folder not in sys.path
     if added:
-        sys.path.insert(0, folder)
+        if package is not None:
+            sys.path.append(folder)
+        else:
+            sys.path.insert(0, folder)
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
@@ -288,10 +333,17 @@ class Registry:
     untrusted: bool = False
     # Limit poziomów podagentów z [agents] max_depth (F-19).
     max_depth: int = config.DEFAULT_MAX_DEPTH
+    # Zainstalowane pluginy (F-29) i ich katalogi skilli.
+    plugins: list[Plugin] = field(default_factory=list)
+    plugin_skill_roots: list[Path] = field(default_factory=list)
+    # Wspólne moduły narzędzi pluginów importowane bez kropki: nazwa → plugin.
+    _plain_modules: dict[str, str] = field(default_factory=dict, repr=False)
 
     def skill_roots(self) -> tuple[Path, ...]:
-        """Katalogi skilli użytkownika i projektu (do izolacji skilli, F-43)."""
-        return tuple(d for _, d in scope_dirs(self.workspace, SKILLS_DIR))
+        """Katalogi skilli użytkownika, projektu i pluginów (do izolacji skilli, F-43)."""
+        dirs = [d for _, d in scope_dirs(self.workspace, SKILLS_DIR)]
+        dirs.extend(d for d in self.plugin_skill_roots if d not in dirs)
+        return tuple(dirs)
 
     def tool(self, name: str) -> ToolEntry:
         try:
@@ -369,6 +421,79 @@ def simplify_result(value: Any) -> Any:
     return value
 
 
+def _load_tool_file(
+    registry: Registry, path: Path, scope: str, package: str | None = None
+) -> list[BaseTool]:
+    try:
+        found = load_module_tools(path, scope, package)
+    except (Exception, SystemExit) as exc:
+        registry.problems.append(
+            tr("Narzędzia z {path}: {short_error}").format(path=path, short_error=_short_error(exc))
+        )
+        return []
+    if not found:
+        registry.problems.append(
+            tr("W {path} nie ma żadnego narzędzia (funkcji z dekoratorem @tool).").format(path=path)
+        )
+    return found
+
+
+def _note_override(registry: Registry, kind: str, name: str, old: str, new: str) -> None:
+    """Konflikt nazw z udziałem pluginu (zwykłe nadpisanie projekt > użytkownik jest ciche)."""
+    from diy_agent_toolkit.core.plugins import is_plugin_scope
+
+    if old != new and (is_plugin_scope(old) or is_plugin_scope(new)):
+        registry.problems.append(
+            tr("{kind} {name!r} z {new} zastępuje to samo z {old}.").format(
+                kind=kind, name=name, new=tr(new), old=tr(old)
+            )
+        )
+
+
+def _load_plugin_tools(registry: Registry, plugin: Plugin) -> None:
+    from diy_agent_toolkit.core import plugins as plugmod
+
+    if not plugin.tool_files:
+        return
+    plugmod.add_deps_to_path(plugin.name)
+    package = plugin_package(plugin.name, plugin.tools_dir)
+    folder = plugin.tools_dir.resolve()
+    # Wspólne moduły importowane bez kropki (import _klient) trafiają do wspólnego
+    # sys.modules: gdy inny plugin już wczytał moduł o tej nazwie, ten plugin dostałby cudzy.
+    for stem in sorted(p.stem for p in folder.glob("*.py")):
+        owner = registry._plain_modules.get(stem)
+        if owner and owner != plugin.name:
+            registry.problems.append(
+                tr(
+                    "Pluginy {a} i {b} mają w tools/ moduł o tej samej nazwie {module}: przy "
+                    "imporcie bez kropki drugi plugin dostanie moduł pierwszego. Użyj importu "
+                    "względnego (from .{module} import ...) albo unikalnej nazwy."
+                ).format(a=owner, b=plugin.name, module=stem)
+            )
+    for path in plugin.tool_files:
+        for tool in _load_tool_file(registry, path, plugin.label, package):
+            if tool.name in registry.tools:
+                _note_override(
+                    registry,
+                    tr("Narzędzie"),
+                    tool.name,
+                    registry.tools[tool.name].scope,
+                    plugin.label,
+                )
+            registry.tools[tool.name] = ToolEntry(
+                tool=tool, scope=plugin.label, source=str(path), risky=is_risky(tool)
+            )
+    for key, module in list(sys.modules.items()):
+        file = getattr(module, "__file__", None)
+        if "." in key or not file:
+            continue
+        try:
+            if Path(file).resolve().parent == folder:
+                registry._plain_modules.setdefault(key, plugin.name)
+        except OSError:
+            continue
+
+
 def load_registry(
     workspace: Path | None,
     settings: Settings | None = None,
@@ -378,9 +503,12 @@ def load_registry(
 ) -> Registry:
     """Wczytuje narzędzia, skille, agentów i (opcjonalnie) narzędzia serwerów MCP.
 
-    ``trusted`` nadpisuje zapisane zaufanie do katalogu projektu (np. w testach).
+    Kolejność (późniejsze wygrywa): pluginy użytkownika, ``~/.diy``, pluginy projektu,
+    ``<workspace>/.diy``. ``trusted`` nadpisuje zapisane zaufanie do katalogu projektu
+    (np. w testach).
     """
     from diy_agent_toolkit.core import agents, mcp
+    from diy_agent_toolkit.core import plugins as plugmod
 
     if workspace is not None:
         workspace = workspace.resolve()
@@ -389,7 +517,28 @@ def load_registry(
     project_ok = workspace is None or (is_trusted(workspace) if trusted is None else trusted)
     registry = Registry(workspace=workspace, max_depth=settings.agents.max_depth)
 
+    found = plugmod.installed(workspace)
+    registry.plugins = found.plugins
+    registry.problems.extend(found.problems)
+    for plugin in registry.plugins:
+        for warning in plugin.warnings:
+            registry.problems.append(
+                tr("Plugin {name}: {warning}").format(name=plugin.name, warning=warning)
+            )
+    by_scope: dict[str, list[Plugin]] = {}
+    for plugin in registry.plugins:
+        by_scope.setdefault(plugin.scope, []).append(plugin)
+
+    def code_allowed(plugin: Plugin) -> bool:
+        if plugin.scope == PROJECT and not project_ok:
+            registry.untrusted = registry.untrusted or plugin.has_code
+            return False
+        return True
+
     for scope, directory in scope_dirs(workspace, TOOLS_DIR):
+        for plugin in by_scope.get(scope, []):
+            if code_allowed(plugin):
+                _load_plugin_tools(registry, plugin)
         if not directory.is_dir():
             continue
         files = _tool_files(directory)
@@ -397,40 +546,63 @@ def load_registry(
             registry.untrusted = registry.untrusted or bool(files)
             continue
         for path in files:
-            try:
-                found = load_module_tools(path, scope)
-            except (Exception, SystemExit) as exc:
-                registry.problems.append(
-                    tr("Narzędzia z {path}: {short_error}").format(
-                        path=path, short_error=_short_error(exc)
+            for tool in _load_tool_file(registry, path, scope):
+                if tool.name in registry.tools:
+                    _note_override(
+                        registry,
+                        tr("Narzędzie"),
+                        tool.name,
+                        registry.tools[tool.name].scope,
+                        scope,
                     )
-                )
-                continue
-            if not found:
-                registry.problems.append(
-                    tr("W {path} nie ma żadnego narzędzia (funkcji z dekoratorem @tool).").format(
-                        path=path
-                    )
-                )
-            for tool in found:
                 registry.tools[tool.name] = ToolEntry(
                     tool=tool, scope=scope, source=str(path), risky=is_risky(tool)
                 )
 
+    def add_skill(sub: Path, scope: str) -> None:
+        try:
+            skill = load_skill(sub, scope)
+        except Exception as exc:
+            registry.problems.append(
+                tr("Skill {sub}: {short_error}").format(sub=sub, short_error=_short_error(exc))
+            )
+            return
+        if skill.name in registry.skills:
+            _note_override(registry, "Skill", skill.name, registry.skills[skill.name].scope, scope)
+        registry.skills[skill.name] = skill
+
     for scope, directory in scope_dirs(workspace, SKILLS_DIR):
+        for plugin in by_scope.get(scope, []):
+            registry.plugin_skill_roots.extend(plugin.skill_dirs)
+            for sub in plugin.skills:
+                add_skill(sub, plugin.label)
         if not directory.is_dir():
             continue
         for sub in sorted(p for p in directory.iterdir() if (p / SKILL_FILE).is_file()):
-            try:
-                skill = load_skill(sub, scope)
-            except Exception as exc:
-                registry.problems.append(
-                    tr("Skill {sub}: {short_error}").format(sub=sub, short_error=_short_error(exc))
-                )
-                continue
-            registry.skills[skill.name] = skill
+            add_skill(sub, scope)
+
+    def add_agent(definition: AgentDef) -> None:
+        if definition.name in registry.agents:
+            _note_override(
+                registry,
+                tr("Agent"),
+                definition.name,
+                registry.agents[definition.name].scope,
+                definition.scope,
+            )
+        registry.agents[definition.name] = definition
 
     for scope, directory in scope_dirs(workspace, AGENTS_DIR):
+        for plugin in by_scope.get(scope, []):
+            for path in plugin.agent_files:
+                try:
+                    definition, _notes = plugmod.load_agent(path, plugin.label)
+                except ConfigError as exc:
+                    registry.problems.append(
+                        tr("Plugin {name}: {warning}").format(name=plugin.name, warning=exc.message)
+                    )
+                    continue
+                add_agent(definition)
         if not directory.is_dir():
             continue
         for path in sorted(directory.glob("*.toml")):
@@ -439,9 +611,15 @@ def load_registry(
             except ConfigError as exc:
                 registry.problems.append(exc.message)
                 continue
-            registry.agents[definition.name] = definition
+            add_agent(definition)
 
-    servers: dict[str, Any] = dict(settings.user_mcp)
+    servers: dict[str, Any] = {}
+    for plugin in by_scope.get(USER, []):
+        servers.update(_plugin_servers(registry, plugin, workspace))
+    servers.update(settings.user_mcp)
+    project_plugins = [p for p in by_scope.get(PROJECT, []) if code_allowed(p)]
+    for plugin in project_plugins:
+        servers.update(_plugin_servers(registry, plugin, workspace))
     if settings.project_mcp:
         if project_ok:
             servers.update(settings.project_mcp)
@@ -456,3 +634,25 @@ def load_registry(
     if with_mcp and registry.mcp_servers:
         mcp.load_tools(registry, settings.network)
     return registry
+
+
+def _plugin_servers(registry: Registry, plugin: Plugin, workspace: Path | None) -> dict[str, Any]:
+    from diy_agent_toolkit.core import plugins as plugmod
+
+    out: dict[str, Any] = {}
+    for name, entry in plugin.mcp_servers.items():
+        try:
+            data, skipped = plugmod.mcp_entry(plugin, name, entry, workspace)
+        except ConfigError as exc:
+            registry.problems.append(
+                tr("Plugin {name}: {warning}").format(name=plugin.name, warning=exc.message)
+            )
+            continue
+        if skipped:
+            registry.problems.append(
+                tr("Plugin {name}: serwer MCP {server!r}: pominięto pola {x}.").format(
+                    name=plugin.name, server=name, x=", ".join(skipped)
+                )
+            )
+        out[name] = data
+    return out

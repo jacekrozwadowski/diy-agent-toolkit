@@ -19,6 +19,7 @@ from diy_agent_toolkit.cli import (
     keys_cmd,
     mcp_cmd,
     new_cmd,
+    plugins_cmd,
     run_cmd,
     skills_cmd,
     tools_cmd,
@@ -70,6 +71,7 @@ app.command(
 app.add_typer(new_cmd.app, name="new")
 app.add_typer(tools_cmd.app, name="tools")
 app.add_typer(skills_cmd.app, name="skills")
+app.add_typer(plugins_cmd.app, name="plugins")
 app.add_typer(flow_cmd.app, name="flow")
 app.add_typer(mcp_cmd.app, name="mcp")
 app.add_typer(cost_cmd.app, name="cost")

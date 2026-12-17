@@ -491,6 +491,7 @@ def check_registry(report: Report, workspace: Path, settings: config.Settings, m
                 tr("Szczegóły: diy skills check {path}").format(path=entry.path),
             )
     check_skill_deps(report, registry, settings)
+    check_plugins(report, registry)
     check_subagents(report, registry)
     if registry.untrusted:
         report.add(
@@ -530,6 +531,35 @@ def check_skill_deps(report: Report, registry: Any, settings: config.Settings) -
                 WARN,
                 deps.summary(),
                 tr("Zainstaluj: diy skills deps {name}").format(name=entry.name),
+            )
+
+
+def check_plugins(report: Report, registry: Any) -> None:
+    """Pluginy (F-29): lista i brakujące zależności narzędzi. Problemy z odczytem pluginów
+    są już w ``registry.problems``."""
+    from diy_agent_toolkit.core import plugins
+
+    section = tr("Projekt")
+    for plugin in registry.plugins:
+        kind = (
+            tr("podpięty z {path}").format(path=plugin.path) if plugin.linked else str(plugin.path)
+        )
+        report.add(
+            section,
+            tr("Plugin {name}").format(name=plugin.name),
+            INFO,
+            f"{plugin.summary()} ({tr(plugin.scope)}, {kind})",
+        )
+        if plugin.requirements is None and not plugin.tool_files:
+            continue
+        deps = plugins.deps_report(plugin)
+        if not deps.ok:
+            report.add(
+                section,
+                tr("Zależności pluginu {name}").format(name=plugin.name),
+                WARN,
+                deps.summary(),
+                tr("Zainstaluj: diy plugins deps {name}").format(name=plugin.name),
             )
 
 

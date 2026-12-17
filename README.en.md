@@ -10,6 +10,7 @@ The command line interface and its messages are in Polish; this document explain
 
 - **Claude Code style CLI**: an interactive terminal chat (Textual) with streamed answers, visible agent steps, approval of risky operations with a diff preview, and `/help`, `/model`, `/resume` and other commands.
 - **Your own tools**: a Python function with the `@tool` decorator in `.diy/tools/`, a skill (a folder with `SKILL.md`) or an external MCP server. `diy new` creates skeletons, and the builder agent can write a tool from a plain-language description.
+- **Plugins**: `diy plugins add` installs Claude Code-layout plugins (skills, agents, MCP servers) with Python tools and flows, from a repository, an archive or a directory (`--link` for live work).
 - **Your own agents**: an agent definition (prompt, model, tools, subagents, permissions) in a TOML file, no code needed.
 - **Automations in flow files**: a YAML flow (or Python with `@flow`) combining fixed steps with agent steps, run without the TUI, also from cron or the Windows Task Scheduler, with a log of every run.
 - **MCP server**: `diy mcp` exposes flows and tools as MCP tools for Claude Desktop, VS Code, Cursor and other clients.
@@ -19,7 +20,7 @@ The command line interface and its messages are in Polish; this document explain
 ## Quick start
 
 ```bash
-pip install diy_agent_toolkit-1.2.0-py3-none-any.whl   # file from GitHub Releases
+pip install diy_agent_toolkit-1.3.0-py3-none-any.whl   # file from GitHub Releases
 diy init                           # provider, model, API key, connection test
 diy doctor                         # check the installation
 cd my-project && diy               # chat with an agent in this folder
@@ -31,13 +32,13 @@ Your first tool, agent, flow and MCP server step by step: **[tutorial](docs/tuto
 
 ### 1. Installation
 
-Download `diy_agent_toolkit-1.2.0-py3-none-any.whl` from the repository's **Releases** page on GitHub and install it (preferably in a virtual environment):
+Download `diy_agent_toolkit-1.3.0-py3-none-any.whl` from the repository's **Releases** page on GitHub and install it (preferably in a virtual environment):
 
 ```bash
-pip install diy_agent_toolkit-1.2.0-py3-none-any.whl
+pip install diy_agent_toolkit-1.3.0-py3-none-any.whl
 # optional extras: MCP, Mistral AI provider, PDF reading, or everything at once:
-pip install "diy_agent_toolkit-1.2.0-py3-none-any.whl[mcp,mistral,pdf]"
-pip install "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
+pip install "diy_agent_toolkit-1.3.0-py3-none-any.whl[mcp,mistral,pdf]"
+pip install "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
 ```
 
 An extra for an already installed toolkit: `pip install "diy-agent-toolkit[pdf]"` (pip only adds the missing packages from PyPI).
@@ -47,8 +48,8 @@ An extra for an already installed toolkit: `pip install "diy-agent-toolkit[pdf]"
 Installing without internet (e.g. on an isolated network): on a computer with internet download all wheels for the target system and Python, move the folder and install from it:
 
 ```bash
-pip download -d wheels --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
-pip install --no-index --find-links wheels "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
+pip download -d wheels --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
+pip install --no-index --find-links wheels "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
 ```
 
 ### 2. Configuration

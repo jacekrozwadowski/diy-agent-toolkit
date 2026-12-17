@@ -8,6 +8,7 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 
 - **CLI w stylu Claude Code**: interaktywny czat w terminalu (Textual) ze strumieniowaniem odpowiedzi, podglądem kroków agenta, zatwierdzaniem ryzykownych operacji z podglądem diffu i poleceniami `/help`, `/model`, `/resume` itd.
 - **Własne narzędzia**: funkcja Pythona z dekoratorem `@tool` w katalogu `.diy/tools/`, skill (katalog z `SKILL.md`) albo zewnętrzny serwer MCP. Szkielety tworzy `diy new`, a agent-konstruktor potrafi napisać narzędzie z opisu słownego.
+- **Pluginy**: `diy plugins add` instaluje pluginy w układzie Claude Code (skille, agenci, serwery MCP) z narzędziami Pythona i przepływami, z repozytorium, archiwum albo katalogu (`--link` do pracy na żywo).
 - **Własni agenci**: definicja agenta (prompt, model, narzędzia, podagenci, uprawnienia) w pliku TOML, bez pisania kodu.
 - **Automatyzacje w plikach przepływów**: przepływ w YAML (lub w Pythonie z `@flow`) łączący kroki stałe z krokami agenta, uruchamiany bez TUI, także z crona lub Harmonogramu zadań Windows, z logiem każdego przebiegu.
 - **Serwer MCP**: `diy mcp` wystawia przepływy i narzędzia jako narzędzia MCP dla Claude Desktop, VS Code, Cursora i innych klientów.
@@ -17,7 +18,7 @@ DIY Agent Toolkit to zestaw narzędziowy w Pythonie do szybkiego tworzenia **wł
 ## Szybki start
 
 ```bash
-pip install diy_agent_toolkit-1.2.0-py3-none-any.whl   # plik z GitHub Releases
+pip install diy_agent_toolkit-1.3.0-py3-none-any.whl   # plik z GitHub Releases
 diy init                           # dostawca, model, klucz API, test połączenia
 diy doctor                         # sprawdzenie instalacji
 cd moj-projekt && diy              # czat z agentem w tym katalogu
@@ -29,13 +30,13 @@ Pierwsze własne narzędzie, agent, przepływ i serwer MCP krok po kroku: **[sam
 
 ### 1. Instalacja
 
-Pobierz plik `diy_agent_toolkit-1.2.0-py3-none-any.whl` z zakładki **Releases** repozytorium na GitHubie i zainstaluj go (najlepiej w środowisku wirtualnym):
+Pobierz plik `diy_agent_toolkit-1.3.0-py3-none-any.whl` z zakładki **Releases** repozytorium na GitHubie i zainstaluj go (najlepiej w środowisku wirtualnym):
 
 ```bash
-pip install diy_agent_toolkit-1.2.0-py3-none-any.whl
+pip install diy_agent_toolkit-1.3.0-py3-none-any.whl
 # dodatki opcjonalne: MCP, dostawca Mistral AI, czytanie PDF albo wszystko naraz:
-pip install "diy_agent_toolkit-1.2.0-py3-none-any.whl[mcp,mistral,pdf]"
-pip install "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
+pip install "diy_agent_toolkit-1.3.0-py3-none-any.whl[mcp,mistral,pdf]"
+pip install "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
 ```
 
 Dodatek do zainstalowanego już toolkitu: `pip install "diy-agent-toolkit[pdf]"` (pip doinstaluje tylko brakujące paczki z PyPI).
@@ -45,8 +46,8 @@ Można też użyć `pipx install <plik.whl>` lub `uv tool install <plik.whl>`. P
 Instalacja bez internetu (np. na komputerze w odciętej sieci): na komputerze z siecią pobierz wszystkie wheele dla docelowego systemu i Pythona, przenieś katalog i zainstaluj z niego:
 
 ```bash
-pip download -d wheele --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
-pip install --no-index --find-links wheele "diy_agent_toolkit-1.2.0-py3-none-any.whl[all]"
+pip download -d wheele --only-binary=:all: --platform win_amd64 --python-version 3.13 "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
+pip install --no-index --find-links wheele "diy_agent_toolkit-1.3.0-py3-none-any.whl[all]"
 ```
 
 ### 2. Konfiguracja

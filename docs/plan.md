@@ -161,7 +161,7 @@ Najpierw sprawdzamy największe ryzyko, czyli instalację jednym wheelem na trze
 
 Czasy są orientacyjne i zależą od tego, ile czasu tygodniowo masz na projekt. Etap nie startuje, dopóki poprzedni kamień milowy nie przejdzie na wszystkich trzech systemach.
 
-Stan z 16 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026), 1.1.0 (12 grudnia 2026) i 1.2.0 (16 grudnia 2026); lista zmian w [CHANGELOG.md](../CHANGELOG.md).
+Stan z 17 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026), 1.1.0 (12 grudnia 2026), 1.2.0 (16 grudnia 2026) i 1.3.0 (17 grudnia 2026); lista zmian w [CHANGELOG.md](../CHANGELOG.md).
 
 **Wydanie 1.1** (zakres ustalony 11 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-11)): cały zakres zrobiony, wydane 12 grudnia 2026 jako 1.1.0.
 
@@ -186,7 +186,7 @@ Stan z 16 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026)
 | Zależności skryptów skilli: wykrywanie braków (`requirements.txt` i importy), `diy skills deps` instaluje gotowe wheele do `~/.diy/skill-deps/<skill>`, ostrzeżenia w `diy skills add` i `diy doctor`, **zrobione** | F-27 |
 | `allowed-tools` ze `SKILL.md` zawęża narzędzia agenta, gdy pracuje ze skillem, **zrobione** | F-28 |
 
-**Wydanie 1.3** (zakres otwarty 17 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-13)): w toku.
+**Wydanie 1.3** (zakres otwarty 17 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-13)): wydane 17 grudnia 2026 jako 1.3.0; poprawki w kolejnych 1.3.x.
 
 | Zakres | Wymagania |
 | --- | --- |

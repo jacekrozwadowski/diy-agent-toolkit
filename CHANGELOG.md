@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-17
+
+Czwarte wydanie: pluginy w układzie Claude Code z narzędziami Pythona, przepływami i zależnościami (`diy plugins`). Pierwszy zestaw pluginów to repozytorium diy-tools. Bez zmian niezgodnych wstecz: `config.toml`, `.env`, agenci, narzędzia, skille i przepływy z 1.2.0 działają bez zmian; bez nowych zależności i dodatków. Poprawki trafią do kolejnych wydań 1.3.x.
+
+Fourth release: Claude Code-layout plugins with Python tools, flows and dependencies (`diy plugins`). No breaking changes: everything from 1.2.0 keeps working; no new dependencies or extras.
+
+### Aktualizacja / Upgrade
+- `pip install --upgrade diy_agent_toolkit-1.3.0-py3-none-any.whl` (z dodatkami jak wcześniej, np. `"...whl[mcp,pdf,keyring]"`).
+- Pluginy instaluje `diy plugins add <źródło>` (np. `--plugin jira-testy` z repozytorium diy-tools), zależności ich narzędzi `diy plugins deps <plugin>`. `diy doctor` pokazuje zainstalowane pluginy i brakujące zależności.
+- Plugin zainstalowany w projekcie (bez `-g`) uruchamia swój kod dopiero w zaufanym katalogu (`diy tools trust`).
+
 ### Pluginy / Plugins
 - `diy plugins add <źródło>` (F-29) instaluje pluginy w układzie Claude Code: skille (`skills/`), agentów (`agents/*.md` w formacie Claude Code albo `agents/*.toml`) i serwery MCP (`.mcp.json`), a do tego rozszerzenia toolkitu: narzędzia `tools/*.py`, przepływy `flows/` i zależności `requirements.txt`. Źródła jak w `diy skills add` (GitHub bez gita, git, `.zip`, katalog); repozytorium z `.claude-plugin/marketplace.json` daje wybór `--plugin`/`--all`. `--link` podpina katalog bez kopiowania (zmiany widać od razu), `-g` instaluje do `~/.diy/plugins/`. Nowe polecenia `diy plugins list`, `remove`, `update` i `deps` (zależności do `~/.diy/plugin-deps/<plugin>`, tylko gotowe wheele). Każdy plugin ma własny pakiet Pythona dla `tools/` (import względny `from ._client import ...`), a katalog narzędzi trafia na koniec `sys.path`, więc plik pluginu nie zasłoni pakietu z PyPI. Komendy, hooki, serwery LSP i `bin/` Claude Code są pomijane z ostrzeżeniem. Kod pluginów projektu działa tylko w zaufanym katalogu; błędy pluginów trafiają do ostrzeżeń `diy tools list` i `diy doctor`.
 - Serwery MCP: `${ZMIENNA:-domyślna}` w konfiguracji.

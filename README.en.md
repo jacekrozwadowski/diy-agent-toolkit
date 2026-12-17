@@ -438,6 +438,44 @@ headers = { Authorization = "Bearer ${DOCS_TOKEN}" }   # ${...} from .env, the s
 
 HTTP servers use the proxy settings from `[network]`. Messages from local servers go to `~/.diy/logs/mcp.log`.
 
+#### Plugins (`diy plugins`)
+
+A plugin is a bundle of skills, agents, MCP servers, tools and flows in one directory, in the Claude Code plugin layout. The toolkit reads the standard parts and two directories of its own (`tools/`, `flows/`), which Claude Code does not know and simply skips, so the same plugin works in both:
+
+```
+jira-tests/
+  .claude-plugin/plugin.json   # name (= directory name), version, description, author, license
+  skills/<skill>/SKILL.md      # skills (Agent Skills standard)
+  agents/<agent>.md            # Claude Code agent: YAML header (name, description, tools) + prompt
+  agents/<agent>.toml          # or an agent in the toolkit format
+  .mcp.json                    # {"mcpServers": {...}}
+  tools/*.py                   # DIY: @tool tools, as in .diy/tools/
+  flows/*.yaml                 # DIY: flows, as in .diy/flows/
+  requirements.txt             # DIY: packages needed by the tools in tools/
+```
+
+```bash
+diy plugins add https://github.com/owner/diy-tools --plugin jira-tests   # from a repository (GitHub: zip, no git)
+diy plugins add D:\VSProjects\diy-tools\plugins\jira-tests --link -g     # live work: no copying
+diy plugins add plugin.zip                     # from an archive; -g = ~/.diy/plugins/, without -g = the project's .diy/plugins/
+diy plugins list                               # installed and linked plugins
+diy plugins deps jira-tests                    # dependencies of the tools from requirements.txt
+diy plugins update jira-tests                  # download again from the source (--ref another branch)
+diy plugins remove jira-tests                  # remove the copy or unlink the linked directory
+```
+
+A repository with many plugins lists them in `.claude-plugin/marketplace.json` (`plugins: [{"name": "jira-tests", "source": "./plugins/jira-tests"}]`); choose with `--plugin` (repeatable) or `--all`. Before installing, the toolkit shows the plugin's skills, agents, tool files, flows and MCP server commands and asks for confirmation (`--yes` skips the question). `--link` only stores the path in `plugins/links.json`, so changes in the plugin directory show up the next time you run `diy`.
+
+How the toolkit reads plugin components:
+
+- **Tools in `tools/`**: every module-level `@tool` object; `_*.py`, `test_*.py` and `conftest.py` are skipped. Each plugin has its own Python package, so import shared code relatively: `from ._client import connect` (file `tools/_client.py`). An import without a dot (`import _client`) works too, but the module lands in the shared namespace and two plugins with the same module name get mixed up (`diy tools list` and `diy doctor` warn). The `tools/` directory is at the end of `sys.path`, so a plugin file cannot shadow a PyPI package.
+- **Dependencies**: `diy plugins deps <plugin>` installs the packages from `requirements.txt` (and missing imports) into `~/.diy/plugin-deps/<plugin>`, prebuilt wheels only, through the `[network]` proxy. The directory is appended to `sys.path` when the plugin's tools load (the toolkit's packages win) and added to `PYTHONPATH` of the plugin's MCP servers. `diy plugins add` and `diy doctor` show what is missing.
+- **`.md` agents**: Claude Code tool names (`Read`, `Grep`, `Bash(...)`) are skipped because the toolkit agent has its own file tools; `mcp__server__tool` becomes `server__tool`. The `model` field is skipped (the agent uses the profile). Toolkit extensions in the header: `skills`, `subagents`, `approve`, `read_only`, `profile`.
+- **MCP servers in `.mcp.json`**: `${CLAUDE_PLUGIN_ROOT}` (plugin directory), `${CLAUDE_PLUGIN_DATA}` (`~/.diy/plugin-data/<plugin>`), `${CLAUDE_PROJECT_DIR}`, `${DIY_PYTHON}` (the Python the toolkit runs in) and `${VAR:-default}` work. `${user_config.api_token}` in plugin `jira-tests` reads the `JIRA_TESTS_API_TOKEN` variable from `.env`. A server with the same name in `config.toml` wins.
+- **Skipped with a warning**: commands (`commands/`), hooks, LSP servers, `bin/`, output styles, `userConfig`. Skills get the usual skill isolation: an agent with a `skills` field cannot read other plugins' skills.
+
+Order (later wins): user plugins, `~/.diy/`, project plugins, the project's `.diy/`. Name conflicts involving a plugin are shown by `diy tools list`. Code of project plugins (tools, MCP servers, flows) runs only in a trusted directory, like `.diy/tools/`; plugin skills and agents always work. An error in a plugin (e.g. bad JSON or an exception in a tool) does not stop the toolkit: it becomes a warning.
+
 **Security:** tools and MCP servers are code running with your permissions. Tools and MCP servers from a project's `.diy/` folder are only loaded once you mark the folder as trusted: the chat asks on first start, and `diy run` skips them with a warning. `diy tools trust` (or `diy new` in that folder) grants trust. The agent cannot change skill files.
 
 ### 5. Tasks and automations without a chat

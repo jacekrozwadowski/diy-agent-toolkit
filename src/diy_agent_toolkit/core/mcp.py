@@ -44,7 +44,7 @@ INSTALL_HINT = 'pip install "diy-agent-toolkit[mcp]"'
 DEFAULT_TIMEOUT = 30.0
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _KEYS = {
     "command", "args", "env", "cwd", "url", "transport", "headers",
     "approve", "enabled", "tools", "timeout",
@@ -86,10 +86,13 @@ class McpServer:
 
 
 def expand_vars(value: str) -> str:
-    """Podstawia ``${ZMIENNA}`` ze środowiska. Brak zmiennej to błąd (sekret nie wycieka)."""
+    """Podstawia ``${ZMIENNA}`` (i ``${ZMIENNA:-domyślna}``) ze środowiska. Brak zmiennej
+    bez wartości domyślnej to błąd (sekret nie wycieka)."""
 
     def sub(match: re.Match[str]) -> str:
-        var = match.group(1)
+        var, default = match.group(1), match.group(2)
+        if var not in os.environ and default is not None:
+            return default  # ${ZMIENNA:-domyślna} jak w Claude Code
         if var not in os.environ:
             raise ConfigError(
                 tr("Brak zmiennej środowiskowej {var} użytej w konfiguracji MCP.").format(var=var),

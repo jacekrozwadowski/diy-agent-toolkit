@@ -915,13 +915,26 @@ def discover_flows(workspace: Path | None, *, trusted: bool | None = None) -> di
     Przepływy projektu mogą uruchamiać jego kod (kroki ``python``, pliki ``@flow``),
     więc są widoczne tylko w zaufanym katalogu (N-23).
     """
+    from diy_agent_toolkit.core import plugins
     from diy_agent_toolkit.core.registry import PROJECT, is_trusted
 
-    found: dict[str, FlowRef] = {}
+    # Przepływy pluginów (F-29) przed katalogiem tego samego zakresu (katalog wygrywa).
+    dirs: list[tuple[str, str, Path]] = []
+    by_scope: dict[str, list[tuple[str, str, Path]]] = {}
+    for plugin in plugins.installed(workspace).plugins:
+        if plugin.flow_dir is not None:
+            by_scope.setdefault(plugin.scope, []).append(
+                (plugin.scope, plugin.label, plugin.flow_dir)
+            )
     for scope, directory in flow_dirs(workspace):
+        dirs.extend(by_scope.get(scope, []))
+        dirs.append((scope, scope, directory))
+
+    found: dict[str, FlowRef] = {}
+    for where, scope, directory in dirs:
         if not directory.is_dir():
             continue
-        if scope == PROJECT and workspace is not None:
+        if where == PROJECT and workspace is not None:
             ok = is_trusted(workspace) if trusted is None else trusted
             if not ok:
                 continue

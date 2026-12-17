@@ -436,6 +436,44 @@ headers = { Authorization = "Bearer ${DOCS_TOKEN}" }   # ${...} z .env, sekret n
 
 Serwery HTTP korzystają z ustawień proxy z sekcji `[network]`. Komunikaty serwerów lokalnych trafiają do `~/.diy/logs/mcp.log`.
 
+#### Pluginy (`diy plugins`)
+
+Plugin to paczka skilli, agentów, serwerów MCP, narzędzi i przepływów w jednym katalogu, w układzie pluginów Claude Code. Toolkit czyta części standardowe i dwa katalogi własne (`tools/`, `flows/`), których Claude Code nie zna i po prostu pomija, więc ten sam plugin działa w obu:
+
+```
+jira-tests/
+  .claude-plugin/plugin.json   # name (= nazwa katalogu), version, description, author, license
+  skills/<skill>/SKILL.md      # skille (standard Agent Skills)
+  agents/<agent>.md            # agent Claude Code: nagłówek YAML (name, description, tools) + prompt
+  agents/<agent>.toml          # albo agent w formacie toolkitu
+  .mcp.json                    # {"mcpServers": {...}}
+  tools/*.py                   # DIY: narzędzia @tool, tak jak w .diy/tools/
+  flows/*.yaml                 # DIY: przepływy, tak jak w .diy/flows/
+  requirements.txt             # DIY: pakiety potrzebne narzędziom z tools/
+```
+
+```bash
+diy plugins add https://github.com/owner/diy-tools --plugin jira-tests   # z repozytorium (GitHub: zip, bez gita)
+diy plugins add D:\VSProjects\diy-tools\plugins\jira-tests --link -g     # praca na żywo: bez kopiowania
+diy plugins add plugin.zip                     # z archiwum; -g = ~/.diy/plugins/, bez -g = .diy/plugins/ projektu
+diy plugins list                               # zainstalowane i podpięte pluginy
+diy plugins deps jira-tests                    # zależności narzędzi z requirements.txt
+diy plugins update jira-tests                  # pobierz ponownie ze źródła (--ref inna gałąź)
+diy plugins remove jira-tests                  # usuń kopię albo odepnij podpięty katalog
+```
+
+Repozytorium z wieloma pluginami opisuje je w `.claude-plugin/marketplace.json` (`plugins: [{"name": "jira-tests", "source": "./plugins/jira-tests"}]`); wybór `--plugin` (można powtarzać) albo `--all`. Przed instalacją toolkit pokazuje skille, agentów, pliki narzędzi, przepływy i polecenia serwerów MCP pluginu i pyta o zgodę (`--yes` bez pytania). `--link` zapisuje tylko ścieżkę w `plugins/links.json`, więc zmiany w katalogu pluginu widać przy następnym uruchomieniu `diy`.
+
+Jak toolkit rozumie elementy pluginu:
+
+- **Narzędzia `tools/`**: każdy obiekt `@tool` na poziomie modułu, pliki `_*.py`, `test_*.py` i `conftest.py` są pomijane. Każdy plugin ma własny pakiet Pythona, więc wspólny kod importuj względnie: `from ._client import connect` (plik `tools/_client.py`). Import bez kropki (`import _client`) też działa, ale moduł trafia do wspólnej przestrzeni nazw i dwa pluginy z tą samą nazwą modułu się pomieszają (`diy tools list` i `diy doctor` ostrzegają). Katalog `tools/` jest na końcu `sys.path`, więc plik pluginu nie zasłoni pakietu z PyPI.
+- **Zależności**: `diy plugins deps <plugin>` instaluje pakiety z `requirements.txt` (i brakujące importy) do `~/.diy/plugin-deps/<plugin>`, tylko gotowe wheele, przez proxy z `[network]`. Katalog trafia na koniec `sys.path` przy wczytywaniu narzędzi pluginu (pakiety toolkitu mają pierwszeństwo) i do `PYTHONPATH` serwerów MCP pluginu. Braki pokazują `diy plugins add` i `diy doctor`.
+- **Agenci `.md`**: nazwy narzędzi Claude Code (`Read`, `Grep`, `Bash(...)`) są pomijane, bo agent toolkitu ma własne narzędzia plikowe; `mcp__serwer__narzędzie` staje się `serwer__narzędzie`. Pole `model` jest pomijane (agent używa profilu). Rozszerzenia toolkitu w nagłówku: `skills`, `subagents`, `approve`, `read_only`, `profile`.
+- **Serwery MCP `.mcp.json`**: działają `${CLAUDE_PLUGIN_ROOT}` (katalog pluginu), `${CLAUDE_PLUGIN_DATA}` (`~/.diy/plugin-data/<plugin>`), `${CLAUDE_PROJECT_DIR}`, `${DIY_PYTHON}` (Python, w którym działa toolkit) i `${ZMIENNA:-domyślna}`. `${user_config.api_token}` z pluginu `jira-tests` czyta zmienną `JIRA_TESTS_API_TOKEN` z `.env`. Serwer z `config.toml` o tej samej nazwie wygrywa.
+- **Pomijane z ostrzeżeniem**: komendy (`commands/`), hooki, serwery LSP, `bin/`, style odpowiedzi, `userConfig`. Skille dostają zwykłą izolację skilli: agent z polem `skills` nie czyta skilli innych pluginów.
+
+Kolejność (późniejsze wygrywa): pluginy użytkownika, `~/.diy/`, pluginy projektu, `.diy/` projektu. Konflikt nazw z udziałem pluginu pokazuje `diy tools list`. Kod pluginów projektu (narzędzia, serwery MCP, przepływy) działa tylko w zaufanym katalogu, tak jak `.diy/tools/`; skille i agenci pluginu działają zawsze. Błąd w pluginie (np. zły JSON albo wyjątek w narzędziu) nie zatrzymuje toolkitu: trafia do ostrzeżeń.
+
 **Bezpieczeństwo:** narzędzia i serwery MCP to kod uruchamiany z Twoimi uprawnieniami. Narzędzia i serwery MCP z katalogu `.diy/` projektu wczytują się dopiero, gdy uznasz katalog za zaufany: czat pyta o to przy pierwszym uruchomieniu, a `diy run` pomija je z ostrzeżeniem. Zaufanie nadaje `diy tools trust` (albo `diy new` w tym katalogu). Agent nie może zmieniać plików skilli.
 
 ### 5. Zadania i automatyzacje bez czatu

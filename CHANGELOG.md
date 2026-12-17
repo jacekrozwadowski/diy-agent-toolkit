@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie 
 
 ## [Unreleased]
 
+### Pluginy / Plugins
+- `diy plugins add <źródło>` (F-29) instaluje pluginy w układzie Claude Code: skille (`skills/`), agentów (`agents/*.md` w formacie Claude Code albo `agents/*.toml`) i serwery MCP (`.mcp.json`), a do tego rozszerzenia toolkitu: narzędzia `tools/*.py`, przepływy `flows/` i zależności `requirements.txt`. Źródła jak w `diy skills add` (GitHub bez gita, git, `.zip`, katalog); repozytorium z `.claude-plugin/marketplace.json` daje wybór `--plugin`/`--all`. `--link` podpina katalog bez kopiowania (zmiany widać od razu), `-g` instaluje do `~/.diy/plugins/`. Nowe polecenia `diy plugins list`, `remove`, `update` i `deps` (zależności do `~/.diy/plugin-deps/<plugin>`, tylko gotowe wheele). Każdy plugin ma własny pakiet Pythona dla `tools/` (import względny `from ._client import ...`), a katalog narzędzi trafia na koniec `sys.path`, więc plik pluginu nie zasłoni pakietu z PyPI. Komendy, hooki, serwery LSP i `bin/` Claude Code są pomijane z ostrzeżeniem. Kod pluginów projektu działa tylko w zaufanym katalogu; błędy pluginów trafiają do ostrzeżeń `diy tools list` i `diy doctor`.
+- Serwery MCP: `${ZMIENNA:-domyślna}` w konfiguracji.
+- `diy plugins add <source>` (F-29) installs Claude Code-layout plugins (skills, `.md`/`.toml` agents, `.mcp.json`) plus toolkit extensions: `tools/*.py` tools, `flows/` and `requirements.txt`. Sources as in `diy skills add`, marketplace repositories with `--plugin`/`--all`, `--link` for live work, `-g` for `~/.diy/plugins/`. New `diy plugins list|remove|update|deps`. Each plugin's tools get their own Python package. Unsupported Claude Code components are skipped with a warning; project plugin code needs a trusted directory. MCP config supports `${VAR:-default}`.
+
 ## [1.2.0] - 2026-12-16
 
 Trzecie wydanie: wyłączanie weryfikacji certyfikatu HTTPS w profilu, skille zgodne ze standardem Agent Skills (agentskills.io) z instalacją `diy skills add`, skrypty skilli z własnymi zależnościami i zawężanie narzędzi przez `allowed-tools`. Bez zmian niezgodnych wstecz: dotychczasowe `config.toml`, `.env`, agenci, narzędzia, skille i przepływy z 1.1.0 działają bez zmian. Nowe pole profilu `verify_ssl` i sekcja `[skills]` są opcjonalne; bez nowych zależności i dodatków.

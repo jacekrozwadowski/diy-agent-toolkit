@@ -186,6 +186,12 @@ Stan z 16 grudnia 2026: etapy 0–5 zakończone, wydanie 1.0.0 (11 grudnia 2026)
 | Zależności skryptów skilli: wykrywanie braków (`requirements.txt` i importy), `diy skills deps` instaluje gotowe wheele do `~/.diy/skill-deps/<skill>`, ostrzeżenia w `diy skills add` i `diy doctor`, **zrobione** | F-27 |
 | `allowed-tools` ze `SKILL.md` zawęża narzędzia agenta, gdy pracuje ze skillem, **zrobione** | F-28 |
 
+**Wydanie 1.3** (zakres otwarty 17 grudnia 2026, wymagania w [wymagania.md](wymagania.md#wydanie-13)): w toku.
+
+| Zakres | Wymagania |
+| --- | --- |
+| Pluginy w układzie Claude Code (skille, agenci, `.mcp.json`) z narzędziami `tools/`, przepływami `flows/` i zależnościami: `diy plugins add/list/remove/update/deps`, `--link` do pracy na żywo, **zrobione** | F-29 |
+
 Kandydaci do dalszych wersji: eksport agenta jako własnego wheela (F-22), wbudowany harmonogram (bez crona), wyzwalacze przepływów (np. nowy plik w katalogu) i galeria przykładowych narzędzi i automatyzacji.
 
 ## 7. Założenia, ryzyka i otwarte pytania

@@ -6,6 +6,7 @@ poprawki powinny dotyczyć tylko tego modułu.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -371,7 +372,15 @@ def skill_routes(
         by_root.items(), key=lambda item: order.index(item[0][0]) if item[0][0] in order else 9
     ):
         tag, label = _SCOPE_TAGS.get(scope, (scope, scope))
+        if scope.startswith("plugin:"):
+            # Skille pluginu (F-29): /skills/plugin-<nazwa>/ (kilka katalogów: -2, -3...).
+            name = re.sub(r"[^\w.-]", "-", scope.split(":", 1)[1])
+            tag, label = f"plugin-{name}", tr("Plugin {name}").format(name=name)
         route = f"{prefix}{tag}/"
+        n = 2
+        while route in routes:
+            route = f"{prefix}{tag}-{n}/"
+            n += 1
         routes[route] = fs_backend(root, guard, frozenset(names))
         sources.append((route, label))
     return routes, sources

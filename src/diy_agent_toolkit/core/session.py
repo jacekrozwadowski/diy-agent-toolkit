@@ -603,7 +603,7 @@ class ChatSession:
 
     def _chunks(self, payload: Any) -> Iterator[Any]:
         config = {**self._config, "callbacks": [_cancel_handler(self._cancel)]}
-        return iter(
+        chunks: Iterator[Any] = iter(
             self._agent.stream(
                 payload,
                 config=config,
@@ -611,6 +611,7 @@ class ChatSession:
                 subgraphs=True,
             )
         )
+        return chunks
 
     def _stream(self, payload: Any, on_event: EventCallback) -> bool:
         """Przetwarza strumień agenta. Zwraca ``True``, gdy użytkownik przerwał."""
